@@ -9,6 +9,7 @@
 - draw scramble
 - different cube scrambles
 - copy scramble
+- mobile: swipe motions for new scramble on timer
 
 extra
 - typing input
@@ -20,3 +21,4 @@ extra
 extra extra 
 - stackmat
 - smart cubes
+- wordle type game with algs
