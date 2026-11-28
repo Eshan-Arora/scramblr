@@ -1,0 +1,44 @@
+<script lang="ts" generics="T extends { label: string }">
+  import { onMount } from 'svelte';
+  import { fuzzySearch } from '../lib/search';
+  let { options, selected, keyOf, textOf = option => option.label, normalize = value => value,
+    label, initialQuery = '', onchoose, onescape }: {
+    options: T[]; selected: string; keyOf: (option: T) => string; textOf?: (option: T) => string;
+    normalize?: (value: string) => string; label: string; initialQuery?: string;
+    onchoose: (option: T) => void; onescape?: () => void;
+  } = $props();
+  const id = $props.id();
+  let query = $state('');
+  let index = $state(0);
+  let input: HTMLInputElement;
+  const results = $derived(fuzzySearch(options, normalize(query), textOf));
+  function reveal() { document.getElementById(id + '-' + index)?.scrollIntoView({ block: 'nearest' }); }
+  onMount(() => {
+    query = initialQuery;
+    index = query ? 0 : Math.max(0, options.findIndex(option => keyOf(option) === selected));
+    input.focus({ preventScroll: true }); reveal();
+  });
+  function keydown(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if (e.key === 'Escape' && onescape) { e.preventDefault(); onescape(); }
+    if (e.key === 'Enter') { e.preventDefault(); if (results[index]) onchoose(results[index]); }
+    if (results.length && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault(); index = (index + (e.key === 'ArrowUp' ? -1 : 1) + results.length) % results.length; reveal();
+    }
+  }
+</script>
+<input bind:this={input} bind:value={query} oninput={() => index = 0} onkeydown={keydown} aria-label={label} role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={results[index] ? id + '-' + index : undefined} autocomplete="off" />
+<div class="results" role="listbox" aria-label={label} {id}>
+  {#each results as option, i (keyOf(option))}
+    <button role="option" id={id + '-' + i} tabindex="-1" aria-selected={selected === keyOf(option)} class:highlight={i === index} onclick={() => onchoose(option)}>{option.label}{#if selected === keyOf(option)}<span aria-hidden="true">✓</span>{/if}</button>
+  {/each}
+</div>
+{#if !results.length}<p role="status">No matches</p>{/if}
+<style>
+  input,button { width:100%; }
+  .results { margin-top:4px; max-height:var(--list-height); overflow:auto; overscroll-behavior:contain; }
+  button { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; background:var(--surface); border:0; border-radius:5px; }
+  button:hover,.highlight { background:var(--accent-soft); color:var(--accent); }
+  p { color:var(--muted); font-size:14px; }
+  @media (min-width:768px) and (pointer:fine) { button { min-height:32px; padding-block:5px; } }
+</style>

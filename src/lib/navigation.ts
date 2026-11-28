@@ -1,4 +1,4 @@
-import { fuzzyRank } from './search';
+import { fuzzySearch } from './search';
 
 export type Page = 'scramble' | 'time' | 'positions' | 'colors' | 'settings';
 export const pages: { id: Page; label: string }[] = [
@@ -9,8 +9,6 @@ export const pages: { id: Page; label: string }[] = [
   { id: 'settings', label: 'Settings' },
 ];
 export function searchPages(query: string) {
-  return pages.map(page => {
-    const text = `${page.id === 'positions' || page.id === 'colors' ? 'blind ' : ''}${page.label}`;
-    return { ...page, rank: fuzzyRank(text, query) };
-  }).filter(page => page.rank < 3).sort((a, b) => a.rank - b.rank);
+  return fuzzySearch(pages, query, page =>
+    page.id === 'positions' || page.id === 'colors' ? `blind ${page.label}` : page.label);
 }

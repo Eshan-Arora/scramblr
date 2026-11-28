@@ -6,7 +6,7 @@
 - Keep the UI minimal and consistent. Use shared design tokens and components; the light-theme accent is #174d3b, matching the personal BB theme and FlickTab.
 - Verify important flows on narrow and wide viewports, with keyboard and touch input. Include mobile keyboard behavior in verification.
 - Keep README.md limited to `scramblr`. Keep product and development guidance here instead of adding prose documentation.
-- Desktop scrambles stay on one line; mobile scrambles wrap at a readable size.
+- Desktop 3×3 scrambles stay on one line. Other events and mobile scrambles wrap at a readable size.
 - The blind trainer quizzes solved-cube sticker positions using the selected letter scheme (Speffz by default, with a custom cube-net editor in Settings), with configurable orientation (default yellow U / blue F). Correct answers advance immediately; wrong answers show red “wrong” feedback and keep the target until answered correctly. Each consecutive wrong answer enlarges the feedback; a correct answer or practice context change resets it. No stats for now.
 - Sidebar arrow keys switch pages immediately while navigation has focus. Escape returns focus without closing the desktop sidebar. Cmd/Ctrl+K is an unadvertised fuzzy page switcher.
 - Use a fixed open-front cube outline with neutral walls. Shade the target face and show its grid and highlighted sticker; omit all other face grids. Do not show orientation color dots. On mobile, put practice selection behind a three-dot control, hide shortcut hints, and prioritize cube size. Do not detach or mirror faces or rotate between targets.

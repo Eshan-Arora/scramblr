@@ -8,3 +8,10 @@ export function fuzzyRank(text: string, query: string): number {
   for (const char of haystack) if (char === needle[index]) index++;
   return index === needle.length ? 2 : 3;
 }
+
+export function fuzzySearch<T>(options: readonly T[], query: string, text: (option: T) => string): T[] {
+  return options.map(option => ({ option, rank: fuzzyRank(text(option), query) }))
+    .filter(match => match.rank < 3)
+    .sort((a, b) => a.rank - b.rank)
+    .map(match => match.option);
+}
