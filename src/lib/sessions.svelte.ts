@@ -65,6 +65,12 @@ export class Sessions {
     });
   }
   rename(session: Session, name: string) { session.name = name; this.save(session); }
+  removeSolve(solve: Solve) {
+    try { localStorage.removeItem(solveKey + solve.id); }
+    catch { this.saveFailed = true; return false; }
+    this.solves = this.solves.filter(row => row.id !== solve.id);
+    return true;
+  }
   setEvent(session: Session, id: string) { session.eventId = id; this.save(session); }
   setPenalty(solve: Solve, penalty: Penalty | undefined) {
     if (solve.penalty === penalty) return;

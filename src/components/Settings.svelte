@@ -51,8 +51,15 @@
     {#if showInspection}
       <label class="toggle-row"><span>Inspection</span><input type="checkbox" role="switch" checked={settings.inspection} onchange={e => update({ ...settings, inspection:e.currentTarget.checked })} /></label>
       {#if settings.inspection}<div class="nested">
-        <div class="setting-row"><label for="inspection-direction">Count direction</label>
-          <Dropdown id="inspection-direction" label="Count direction" value={settings.inspectionDirection} options={[{value:'down',label:'Down'},{value:'up',label:'Up'}]} onchange={value => update({ ...settings, inspectionDirection:value as 'up' | 'down' })} />
+        <div class="setting-row"><span id="direction-label">Count direction</span>
+          <div class="direction-picker" role="radiogroup" aria-labelledby="direction-label">
+            {#each ['down', 'up'] as const as direction}
+              <label>
+                <input type="radio" name="inspection-direction" value={direction} checked={settings.inspectionDirection === direction} onchange={() => update({ ...settings, inspectionDirection: direction })} />
+                <span>{direction === 'down' ? 'Down' : 'Up'}</span>
+              </label>
+            {/each}
+          </div>
         </div>
         <label class="toggle-row"><span>Include blindfolded events</span><input type="checkbox" role="switch" checked={settings.blindInspection} onchange={e => update({ ...settings, blindInspection:e.currentTarget.checked })} /></label>
       </div>{/if}
@@ -108,6 +115,12 @@
   .settings-page > section { margin-top:30px; }
   .setting-row { display:grid; grid-template-columns:1fr minmax(110px,40%); align-items:center; gap:12px; }
   .setting-row, .toggle-row { border-bottom:1px solid var(--line); padding-block:6px; }
+  .direction-picker { justify-self:end; display:grid; grid-template-columns:1fr 1fr; padding:2px; background:var(--subtle); border:1px solid var(--line); border-radius:99px; }
+  .direction-picker label { position:relative; }
+  .direction-picker input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+  .direction-picker span { display:grid; place-items:center; min-height:44px; padding-inline:10px; border-radius:99px; color:var(--muted); }
+  .direction-picker input:checked + span { background:var(--accent); color:var(--surface); }
+  .direction-picker input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
   @media (max-width:767px) { .settings-page { padding-top:68px; } }
   .nested { border-left:2px solid var(--line); padding:6px 0 0 16px; margin:4px 0 0 4px; font-size:14px; }
   .nested .toggle-row { font-size:14px; }

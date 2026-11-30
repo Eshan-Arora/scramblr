@@ -19,6 +19,24 @@
   const scrambles = new ScrambleHistory('timer', sessions.event);
   let elapsed = $state(0);
   let sessionsOpen = $state(false);
+  let deleting = $state<Solve>();
+  let confirmation: HTMLDialogElement;
+  let confirmButton = $state<HTMLButtonElement>();
+  let deleteFailed = $state(false);
+  async function requestDelete(solve: Solve) {
+    deleting = solve;
+    deleteFailed = false;
+    await tick();
+    confirmation.showModal();
+    confirmButton?.focus();
+  }
+  async function confirmDelete() {
+    if (!deleting) return;
+    if (!sessions.removeSolve(deleting)) { deleteFailed = true; return; }
+    confirmation.close();
+    await tick();
+    document.querySelector('main')?.focus({ preventScroll:true });
+  }
   const solves = $derived(sessions.solves.filter(solve => solve.sessionId === sessions.activeId).sort((a,b) => b.at - a.at));
   const stats = $derived.by(() => {
     const scores = solves.map(solveScore);
@@ -166,7 +184,14 @@
   }
   $effect(() => { if (!active) { cancelHold(); sessionsOpen = false; } });
   function keydown(e: KeyboardEvent) {
-    if (sessionsOpen || e.key === 'Control') return;
+    if (sessionsOpen || deleting || e.key === 'Control') return;
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) {
+      if (active && phase === 'idle' && !held && solves[0] && !isEditing(e.target) && !e.isComposing && !e.defaultPrevented) {
+        e.preventDefault();
+        if (!e.repeat) void requestDelete(solves[0]);
+      }
+      return;
+    }
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ['1', '2', '3'].includes(e.key)) {
       const latest = solves[0];
       if (active && phase === 'idle' && latest && !e.isComposing && !isEditing(e.target)) {
@@ -214,7 +239,7 @@
       {#each solves as solve,i (solve.id)}
         <details><summary aria-current={solve.id === highlightedId ? 'true' : undefined}><span>{solves.length-i}</span><b>{result(solve)}</b></summary>
           <p>{solve.scramble}</p>
-          <SolveActions {solve} toggle={penalty => sessions.setPenalty(solve, solve.penalty === penalty ? undefined : penalty)} />
+          <SolveActions {solve} canRemove={phase === 'idle'} remove={() => requestDelete(solve)} toggle={penalty => sessions.setPenalty(solve, solve.penalty === penalty ? undefined : penalty)} />
         </details>
       {:else}<p class="empty">No solves yet</p>{/each}
     </div>
@@ -254,7 +279,24 @@
   </footer>
 </section>
 </div>
+<dialog bind:this={confirmation} aria-labelledby="delete-solve-title" onclose={() => deleting = undefined}
+  onkeydown={e => e.stopPropagation()}>
+  {#if deleting}
+    <h2 id="delete-solve-title">Delete solve of {result(deleting)}?</h2>
+    {#if deleteFailed}<p role="alert">Couldn’t delete this solve. Try again.</p>{/if}
+    <div class="confirm-actions">
+      <button class="quiet" onclick={() => confirmation.close()}>Cancel</button>
+      <button class="quiet destructive" bind:this={confirmButton} onclick={confirmDelete}>Delete</button>
+    </div>
+  {/if}
+</dialog>
 <style>
+  dialog { width:min(330px,calc(100vw - 24px)); padding:18px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--surface); }
+  dialog::backdrop { background:#0003; }
+  dialog h2 { margin:0; font-size:18px; }
+  .confirm-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+  .destructive { background:var(--error); color:white; border-color:var(--error); }
+  .destructive:hover { background:var(--error); border-color:var(--error); }
   .timer-page { display:flex; flex-direction:column; position:relative; min-height:100svh; padding:clamp(110px, 24svh, 280px) 24px 40px; text-align:center; container-type:inline-size; }
   footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; margin-top:auto; padding-top:32px; }
   footer :global(.diagram) { margin-left:auto; }
