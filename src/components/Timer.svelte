@@ -33,6 +33,18 @@
   let list = $state<HTMLElement>();
   const newestId = $derived(solves[0]?.id);
   $effect(() => { if (newestId && list) list.scrollTop = 0; });
+  const highlightedId = $derived(scrambles.failed ? undefined : scrambles.current?.solveId);
+  $effect(() => {
+    if (!highlightedId || !list) return;
+    // Recheck the row when the mobile ledger opens.
+    void showTimes;
+    const row = list.querySelector('summary[aria-current="true"]');
+    if (!row || !list.clientHeight) return;
+    const bounds = list.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top < bounds.top) list.scrollTop += top - bounds.top;
+    else if (bottom > bounds.bottom) list.scrollTop += bottom - bounds.bottom;
+  });
   function closeSessions() {
     sessionsOpen = false; editCurrentEvent = false;
     tick().then(() => document.querySelector('main')?.focus({ preventScroll:true }));
@@ -88,7 +100,8 @@
   function draw() { elapsed = performance.now() - (inspectionStart ?? started); frame = requestAnimationFrame(draw); }
   function stop() {
     elapsed = performance.now() - started;
-    sessions.record(elapsed, scrambles.text, inspectionPenalty);
+    const entry = scrambles.current;
+    if (entry) entry.solveId = sessions.record(elapsed, entry.text, inspectionPenalty);
     cancelAnimationFrame(frame); phase = 'idle'; void scrambles.advance();
   }
   function press(source: 'key' | 'pointer') {
@@ -199,7 +212,7 @@
     <div class="ledger-heading">{solveCount}</div>
     <div class="results" bind:this={list}>
       {#each solves as solve,i (solve.id)}
-        <details><summary><span>{solves.length-i}</span><b>{result(solve)}</b></summary>
+        <details><summary aria-current={solve.id === highlightedId ? 'true' : undefined}><span>{solves.length-i}</span><b>{result(solve)}</b></summary>
           <p>{solve.scramble}</p>
           <SolveActions {solve} toggle={penalty => sessions.setPenalty(solve, solve.penalty === penalty ? undefined : penalty)} />
         </details>
@@ -265,6 +278,7 @@
   .ledger-heading, summary span,.empty { color:var(--muted); font-size:13px; }
   .results { overflow:auto; overscroll-behavior:contain; } details { border-top:1px solid var(--line); }
   summary { padding:7px 5px; min-height:44px; cursor:pointer; font-variant-numeric:tabular-nums; list-style:none; }
+  summary[aria-current="true"] { background:var(--accent-soft); box-shadow:inset 3px 0 var(--accent); color:var(--accent); }
   summary::-webkit-details-marker { display:none; } details:first-child b { color:var(--accent); }
   details p { margin:0 5px 12px; font:13px/1.5 var(--font-mono); } .empty { margin:4px; }
   .times-toggle { display:none; }

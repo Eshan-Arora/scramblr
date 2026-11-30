@@ -3,11 +3,12 @@ import { savedEvent, defaultEvent } from './events';
 
 export class ScrambleHistory {
   event = $state(defaultEvent);
-  text = $state('…');
+  private history = $state<{ text: string; solveId?: string }[]>([]);
   position = $state(-1);
   busy = $state(false);
   failed = $state(false);
-  private history: string[] = [];
+  readonly current = $derived(this.history[this.position]);
+  readonly text = $derived(this.current?.text ?? '…');
   private next?: ReturnType<typeof prepareScramble>;
 
   constructor(private readonly page: string, initial = savedEvent(page)) {
@@ -20,7 +21,6 @@ export class ScrambleHistory {
     if (this.page !== 'timer') try { localStorage.setItem('scramblr.event.' + this.page, event.id); } catch { /* Keep the choice for this visit. */ }
     this.history = [];
     this.position = -1;
-    this.text = '…';
     this.failed = this.busy = false;
     this.next = undefined;
     void this.advance();
@@ -28,7 +28,7 @@ export class ScrambleHistory {
 
   previous() {
     if (!this.busy && this.position > 0) {
-      this.text = this.history[--this.position];
+      this.position--;
       this.failed = false;
     }
   }
@@ -36,7 +36,7 @@ export class ScrambleHistory {
   async advance() {
     if (this.busy) return;
     if (this.position + 1 < this.history.length) {
-      this.text = this.history[++this.position];
+      this.position++;
       this.failed = false;
       return;
     }
@@ -46,8 +46,7 @@ export class ScrambleHistory {
     if (this.next !== pending) return;
     this.failed = Boolean(result.error);
     if (result.text !== undefined) {
-      this.text = result.text;
-      this.history.push(result.text);
+      this.history.push({ text: result.text });
       this.position = this.history.length - 1;
     }
     this.next = prepareScramble(this.event.id);

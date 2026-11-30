@@ -77,5 +77,6 @@ export class Sessions {
     this.write(solveKey + solve.id, JSON.stringify(solve));
     this.solves = [...this.solves, solve];
     this.select(this.active);
+    return solve.id;
   }
 }
