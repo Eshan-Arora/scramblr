@@ -116,7 +116,38 @@
       if (settings.timerUpdate === 'actual' || settings.timerUpdate === '0.1') frame = requestAnimationFrame(draw);
     } else if (phase === 'holding' || phase === 'ready') phase = inspectionStart === null ? 'idle' : 'inspecting';
   }
+  let touch: { id: number; x: number; y: number; canSwipe: boolean; moved: boolean } | null = null;
+
+  function touchDown(e: PointerEvent & { currentTarget: HTMLButtonElement }) {
+    if (e.pointerType !== 'touch' || !e.isPrimary || e.button !== 0 || held || !active || sessionsOpen) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, canSwipe: phase === 'idle' && !scrambles.busy, moved: false };
+    press('pointer');
+  }
+
+  function touchMove(e: PointerEvent) {
+    if (!touch?.canSwipe || touch.id !== e.pointerId || touch.moved) return;
+    if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 16) return;
+    touch.moved = true;
+    clearTimeout(readyTimeout);
+    phase = 'idle';
+  }
+
+  function touchUp(e: PointerEvent) {
+    if (touch?.id !== e.pointerId) return;
+    touchMove(e);
+    const { x, y, moved } = touch;
+    touch = null;
+    release('pointer');
+    const left = x - e.clientX;
+    if (moved && active && !sessionsOpen && left >= 48 && left > 1.5 * Math.abs(e.clientY - y)) {
+      void scrambles.advance();
+    }
+  }
+
   function cancelHold() {
+    touch = null;
     held = null; clearTimeout(readyTimeout);
     if (phase !== 'running') { cancelAnimationFrame(frame); inspectionStart = null; phase = 'idle'; }
   }
@@ -188,8 +219,9 @@
   <ScrambleText {scrambles} idle={phase === 'idle'} />
   <button class="timer" class:holding={phase === 'holding'} class:ready={phase === 'ready'} data-phase={phase}
     aria-label={phase === 'running' ? 'Stop timer' : inspectionStart !== null ? 'Inspecting. Hold, then release to solve' : useInspection ? 'Start inspection' : `Time ${display}. Hold, then release to start`}
-    onpointerdown={e => { if (e.pointerType !== 'touch' || !e.isPrimary || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); press('pointer'); }}
-    onpointerup={() => release('pointer')} onpointercancel={cancelHold} onlostpointercapture={() => { if (held === 'pointer') cancelHold(); }} oncontextmenu={e => e.preventDefault()}>{display}</button>
+    onpointerdown={touchDown} onpointermove={touchMove} onpointerup={touchUp}
+    onpointercancel={e => { if (touch?.id === e.pointerId) cancelHold(); }}
+    onlostpointercapture={e => { if (touch?.id === e.pointerId) cancelHold(); }} oncontextmenu={e => e.preventDefault()}>{display}</button>
   {#if scrambles.failed}<button class="quiet" onclick={() => void scrambles.advance()}>Retry</button>{/if}
   <footer>
   <div class="stats">
