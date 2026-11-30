@@ -17,8 +17,8 @@ extra
 - animation on pb
   - super big one on overall pb
 - multiphase timer
+- stackmat wired input
 
 extra extra 
-- stackmat
 - smart cubes
 - wordle type game with algs

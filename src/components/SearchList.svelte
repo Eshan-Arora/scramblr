@@ -1,9 +1,9 @@
 <script lang="ts" generics="T extends { label: string }">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { fuzzySearch } from '../lib/search';
-  let { options, selected, keyOf, textOf = option => option.label, normalize = value => value,
+  let { options, icon, selected, keyOf, textOf = option => option.label, normalize = value => value,
     label, initialQuery = '', onchoose, onescape }: {
-    options: T[]; selected: string; keyOf: (option: T) => string; textOf?: (option: T) => string;
+    options: T[]; icon?: Snippet<[T]>; selected: string; keyOf: (option: T) => string; textOf?: (option: T) => string;
     normalize?: (value: string) => string; label: string; initialQuery?: string;
     onchoose: (option: T) => void; onescape?: () => void;
   } = $props();
@@ -30,11 +30,12 @@
 <input bind:this={input} bind:value={query} oninput={() => index = 0} onkeydown={keydown} aria-label={label} role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={results[index] ? id + '-' + index : undefined} autocomplete="off" />
 <div class="results" role="listbox" aria-label={label} {id}>
   {#each results as option, i (keyOf(option))}
-    <button role="option" id={id + '-' + i} tabindex="-1" aria-selected={selected === keyOf(option)} class:highlight={i === index} onclick={() => onchoose(option)}>{option.label}{#if selected === keyOf(option)}<span aria-hidden="true">✓</span>{/if}</button>
+    <button type="button" role="option" id={id + '-' + i} tabindex="-1" aria-selected={selected === keyOf(option)} class:highlight={i === index} onclick={() => onchoose(option)}><span class="label">{@render icon?.(option)}{option.label}</span>{#if selected === keyOf(option)}<span aria-hidden="true">✓</span>{/if}</button>
   {/each}
 </div>
 {#if !results.length}<p role="status">No matches</p>{/if}
 <style>
+  .label { display:inline-flex; align-items:center; gap:8px; }
   input,button { width:100%; }
   .results { margin-top:4px; max-height:var(--list-height); overflow:auto; overscroll-behavior:contain; }
   button { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; background:var(--surface); border:0; border-radius:5px; }

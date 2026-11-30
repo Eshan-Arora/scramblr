@@ -1,53 +1,142 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { ScrambleHistory } from '../lib/scramble-history.svelte';
-  import { timerEvents } from '../lib/events';
-  import EventPicker from './EventPicker.svelte';
+  import { Sessions, type Session, type Solve, type Penalty } from '../lib/sessions.svelte';
+  import { rollingAverages, solveScore } from '../lib/session-stats';
+  import SolveActions from './SolveActions.svelte';
+  import SessionsDialog from './SessionsDialog.svelte';
+  import ScrambleDiagram from './ScrambleDiagram.svelte';
+  import ScrambleText from './ScrambleText.svelte';
+  import EventIcon from './EventIcon.svelte';
   import { isEditing } from '../lib/shortcuts';
-  let { active }: { active: boolean } = $props();
-  let phase = $state<'idle' | 'holding' | 'ready' | 'running'>('idle');
+  import type { Settings } from '../lib/settings';
+  let { settings, active, menuOpen, toggleSidebar, modifier, navigation }: {
+    settings: Settings; active: boolean; menuOpen: boolean; toggleSidebar: () => void; modifier: string; navigation: Snippet;
+  } = $props();
+  let showTimes = $state(false);
+  let phase = $state<'idle' | 'inspection-pending' | 'inspecting' | 'holding' | 'ready' | 'running'>('idle');
+  const sessions = new Sessions();
+  const scrambles = new ScrambleHistory('timer', sessions.event);
   let elapsed = $state(0);
-  const scrambles = new ScrambleHistory('timer');
-  let pickerOpen = $state(false);
+  let sessionsOpen = $state(false);
+  const solves = $derived(sessions.solves.filter(solve => solve.sessionId === sessions.activeId).sort((a,b) => b.at - a.at));
+  const stats = $derived.by(() => {
+    const scores = solves.map(solveScore);
+    const bestIndex = scores.reduce((best, score, i) => score < scores[best] ? i : best, 0);
+    const single = { label: 'Solve', current: solves.length ? result(solves[0]) : '—', best: solves.length ? result(solves[bestIndex]) : '—' };
+    const averageTime = (score: number) => score === Infinity ? 'DNF' : format(score * 10);
+    return [single, ...rollingAverages(scores).map(({ size, current, best }) => ({
+      label: 'ao' + size, current: averageTime(current), best: averageTime(best)
+    }))];
+  });
+  const solveCount = $derived(solves.length + (solves.length === 1 ? ' solve' : ' solves'));
+  let list = $state<HTMLElement>();
+  const newestId = $derived(solves[0]?.id);
+  $effect(() => { if (newestId && list) list.scrollTop = 0; });
+  function closeSessions() {
+    sessionsOpen = false; editCurrentEvent = false;
+    tick().then(() => document.querySelector('main')?.focus({ preventScroll:true }));
+  }
+  function chooseSession(session: Session) {
+    sessions.select(session);
+    scrambles.select(sessions.event, true);
+    closeSessions();
+  }
+  function deleteSession(session: Session) {
+    const previous = sessions.activeId;
+    sessions.remove(session);
+    if (previous !== sessions.activeId) scrambles.select(sessions.event, true);
+  }
+  function changeEvent(session: Session, id: string) {
+    sessions.setEvent(session, id);
+    if (session.id === sessions.activeId) scrambles.select(sessions.event);
+  }
+  let editCurrentEvent = $state(false);
   let held: 'key' | 'pointer' | null = null;
   let started = 0;
   let pressed = 0;
   let frame = 0;
   let readyTimeout: ReturnType<typeof setTimeout>;
-  const display = $derived(format(elapsed));
-  function format(ms: number) {
+  let inspectionStart = $state<number | null>(null);
+  let inspectionPenalty: Penalty | undefined;
+  const useInspection = $derived(settings.inspection && (settings.blindInspection || !sessions.active.eventId.endsWith('bf')));
+  const display = $derived.by(() => {
+    if (inspectionStart !== null) {
+      if (settings.timerUpdate === 'none') return 'inspect';
+      if (elapsed >= 17000) return 'DNF';
+      if (elapsed >= 15000) return '+2';
+      const seconds = Math.floor(elapsed / 1000);
+      return String(settings.inspectionDirection === 'up' ? seconds : 15 - seconds);
+    }
+    if (phase === 'running') {
+      if (settings.timerUpdate === 'none' || settings.timerUpdate === 'inspection') return 'solve';
+      return format(elapsed, settings.timerUpdate === '0.1' ? 1 : 2);
+    }
+    return solves[0] ? result(solves[0]) : '0.00';
+  });
+  function result(solve: Solve) {
+    if (solve.penalty === 'DNF') return 'DNF';
+    if (solve.penalty === '+2') return format(solve.timeMs + 2000) + '+';
+    return format(solve.timeMs);
+  }
+  function format(ms: number, digits = 2) {
     const hundredths = Math.floor(ms / 10);
     const seconds = Math.floor(hundredths / 100);
-    const fraction = String(hundredths % 100).padStart(2, '0');
+    const fraction = String(hundredths % 100).padStart(2, '0').slice(0, digits);
     return seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.${fraction}` : `${seconds}.${fraction}`;
   }
-  function draw() { elapsed = performance.now() - started; frame = requestAnimationFrame(draw); }
+  function draw() { elapsed = performance.now() - (inspectionStart ?? started); frame = requestAnimationFrame(draw); }
   function stop() {
     elapsed = performance.now() - started;
+    sessions.record(elapsed, scrambles.text, inspectionPenalty);
     cancelAnimationFrame(frame); phase = 'idle'; void scrambles.advance();
   }
   function press(source: 'key' | 'pointer') {
-    if (!active || pickerOpen || held) return;
+    if (!active || sessionsOpen || held) return;
     held = source;
     if (phase === 'running') { stop(); return; }
     if (scrambles.busy || scrambles.failed) return;
+    if (phase === 'idle' && useInspection) { phase = 'inspection-pending'; return; }
     pressed = performance.now(); phase = 'holding';
     readyTimeout = setTimeout(() => { if (held && active) phase = 'ready'; }, 300);
   }
   function release(source: 'key' | 'pointer') {
     if (held !== source) return;
     held = null; clearTimeout(readyTimeout);
+    if (phase === 'inspection-pending' && active) {
+      inspectionStart = performance.now(); elapsed = 0; phase = 'inspecting';
+      if (settings.timerUpdate !== 'none') frame = requestAnimationFrame(draw);
+      return;
+    }
     if ((phase === 'holding' || phase === 'ready') && active && performance.now() - pressed >= 300) {
-      started = performance.now(); elapsed = 0; phase = 'running'; frame = requestAnimationFrame(draw);
-    } else if (phase === 'holding' || phase === 'ready') phase = 'idle';
+      started = performance.now();
+      const inspected = inspectionStart === null ? 0 : started - inspectionStart;
+      inspectionPenalty = inspected >= 17000 ? 'DNF' : inspected >= 15000 ? '+2' : undefined;
+      cancelAnimationFrame(frame); inspectionStart = null; elapsed = 0; phase = 'running';
+      if (settings.timerUpdate === 'actual' || settings.timerUpdate === '0.1') frame = requestAnimationFrame(draw);
+    } else if (phase === 'holding' || phase === 'ready') phase = inspectionStart === null ? 'idle' : 'inspecting';
   }
-  function cancelHold() { held = null; clearTimeout(readyTimeout); if (phase === 'holding' || phase === 'ready') phase = 'idle'; }
-  $effect(() => { if (!active) cancelHold(); });
+  function cancelHold() {
+    held = null; clearTimeout(readyTimeout);
+    if (phase !== 'running') { cancelAnimationFrame(frame); inspectionStart = null; phase = 'idle'; }
+  }
+  $effect(() => { if (!active) { cancelHold(); sessionsOpen = false; } });
   function keydown(e: KeyboardEvent) {
-    if (pickerOpen) return;
+    if (sessionsOpen || e.key === 'Control') return;
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ['1', '2', '3'].includes(e.key)) {
+      const latest = solves[0];
+      if (active && phase === 'idle' && latest && !e.isComposing && !isEditing(e.target)) {
+        e.preventDefault();
+        if (!e.repeat) sessions.setPenalty(latest, e.key === '2' ? '+2' : e.key === '3' ? 'DNF' : undefined);
+      }
+      return;
+    }
+    if (active && !menuOpen && phase === 'idle' && (e.key === 's' || e.key === 'e') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing && !isEditing(e.target)) {
+      e.preventDefault(); editCurrentEvent = e.key === 'e'; sessionsOpen = true; return;
+    }
     if (active && phase === 'running' && !e.repeat) { e.preventDefault(); cancelHold(); stop(); return; }
     if (e.key === 'Escape') { cancelHold(); return; }
-    if (!active || e.repeat || e.metaKey || e.ctrlKey || (e.altKey && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.isComposing || isEditing(e.target) || (e.target instanceof HTMLElement && e.target.closest('nav,[role="dialog"],button:not(.timer)'))) return;
+    if (!active || e.repeat || e.metaKey || e.ctrlKey || (e.altKey && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.isComposing || isEditing(e.target) || (e.target instanceof HTMLElement && e.target.closest('nav,summary,[role="dialog"],button:not(.timer)'))) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       if (phase !== 'idle' || held || scrambles.busy) return;
@@ -67,24 +156,104 @@
   });
 </script>
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={cancelHold} />
+<div class="workspace">
+<aside aria-label={menuOpen ? 'Navigation panel' : 'Session ledger'}>
+  <header><strong>scramblr</strong><button class="menu-button" aria-label={menuOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={menuOpen} title={modifier+'B'} onclick={toggleSidebar}>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">{#if menuOpen}<path d="M16 10H4m6-6-6 6 6 6"/>{:else}<path d="M3 5h14M3 10h14M3 15h14"/>{/if}</svg>
+  </button></header>
+  {#if menuOpen}{@render navigation()}{:else}
+  <button class="session-trigger" aria-haspopup="dialog" aria-label={'Sessions: ' + sessions.active.name} aria-keyshortcuts="S" title={sessions.event.label} disabled={phase !== 'idle'} onclick={() => { editCurrentEvent = false; sessionsOpen = true; }}><EventIcon id={sessions.active.eventId} /><span>{sessions.active.name}</span><kbd>S</kbd></button>
+  <button class="times-toggle" aria-expanded={showTimes} onclick={() => showTimes = !showTimes}>{solveCount}<span aria-hidden="true">{showTimes ? '▴' : '▾'}</span></button>
+  <section class="history" class:visible={showTimes} aria-label="Session times">
+    <div class="ledger-heading">{solveCount}</div>
+    <div class="results" bind:this={list}>
+      {#each solves as solve,i (solve.id)}
+        <details><summary><span>{solves.length-i}</span><b>{result(solve)}</b></summary>
+          <p>{solve.scramble}</p>
+          <SolveActions {solve} toggle={penalty => sessions.setPenalty(solve, solve.penalty === penalty ? undefined : penalty)} />
+        </details>
+      {:else}<p class="empty">No solves yet</p>{/each}
+    </div>
+  </section>
+  {/if}
+</aside>
 <section class="timer-page" aria-label="Solve timer">
-  <EventPicker options={timerEvents} {active} event={scrambles.event} select={event => scrambles.select(event)} bind:open={pickerOpen} disabled={phase !== 'idle'} />
-  <p class="scramble" class:single={scrambles.event.label.startsWith('3×3')} style:--characters={Math.max(scrambles.text.length, 1)} aria-label={scrambles.event.label + ' scramble'}>{scrambles.failed ? 'Couldn’t generate a scramble.' : scrambles.text}</p>
+  {#if useInspection}
+    <span class="inspection-indicator" role="img" aria-label="Inspection on" title="Inspection on">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l3.5 2"/></svg>
+    </span>
+  {/if}
+  {#if sessionsOpen}<SessionsDialog {deleteSession} {sessions} {changeEvent} {editCurrentEvent} choose={chooseSession} close={closeSessions} />{/if}
+  {#if sessions.saveFailed}<p role="status">Couldn’t save session data on this device.</p>{/if}
+  <ScrambleText {scrambles} idle={phase === 'idle'} />
   <button class="timer" class:holding={phase === 'holding'} class:ready={phase === 'ready'} data-phase={phase}
-    aria-label={phase === 'running' ? 'Stop timer' : `Time ${display}. Hold, then release to start`}
+    aria-label={phase === 'running' ? 'Stop timer' : inspectionStart !== null ? 'Inspecting. Hold, then release to solve' : useInspection ? 'Start inspection' : `Time ${display}. Hold, then release to start`}
     onpointerdown={e => { if (e.pointerType !== 'touch' || !e.isPrimary || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); press('pointer'); }}
     onpointerup={() => release('pointer')} onpointercancel={cancelHold} onlostpointercapture={() => { if (held === 'pointer') cancelHold(); }} oncontextmenu={e => e.preventDefault()}>{display}</button>
   {#if scrambles.failed}<button class="quiet" onclick={() => void scrambles.advance()}>Retry</button>{/if}
+  <footer>
+  <div class="stats">
+    <table aria-label="Session statistics">
+      <thead><tr><td></td>{#each stats as column}<th scope="col">{column.label}</th>{/each}</tr></thead>
+      <tbody>
+        <tr><th scope="row">Current</th>{#each stats as column}<td>{column.current}</td>{/each}</tr>
+        <tr><th scope="row">Best</th>{#each stats as column}<td>{column.best}</td>{/each}</tr>
+      </tbody>
+    </table>
+  </div>
+  {#if scrambles.position >= 0 && !scrambles.failed}
+    {#key scrambles.event.id}
+      <ScrambleDiagram eventId={scrambles.event.id} label={scrambles.event.label} scramble={scrambles.text} />
+    {/key}
+  {/if}
+  </footer>
 </section>
+</div>
 <style>
-  .timer-page { position:relative; min-height:100svh; padding:clamp(110px, 24svh, 280px) 24px 40px; text-align:center; container-type:inline-size; }
-  .scramble { margin:0; font-family:var(--font-mono); font-weight:700; line-height:1.7; white-space:pre-line; font-size:clamp(24px, 3vw, 32px); }
+  .timer-page { display:flex; flex-direction:column; position:relative; min-height:100svh; padding:clamp(110px, 24svh, 280px) 24px 40px; text-align:center; container-type:inline-size; }
+  footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; margin-top:auto; padding-top:32px; }
+  footer :global(.diagram) { margin-left:auto; }
+  .stats { min-width:0; max-width:100%; overflow-x:auto; position:relative; }
+  .stats table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .stats td,.stats th { padding:6px clamp(7px,1.8vw,24px); text-align:right; white-space:nowrap; }
+  .stats th { color:var(--muted); font-size:15.6px; font-weight:normal; }
+  .stats thead { border-bottom:1px solid var(--line); }
+  .stats tbody th { padding-left:0; text-align:left; }
+  .stats tbody td { font-size:19.2px; }
+  .inspection-indicator { position:absolute; top:12px; right:16px; display:grid; place-items:center; width:28px; height:28px; color:var(--accent); background:var(--accent-soft); border:1px solid var(--line); border-radius:6px; }
+  .workspace { display:grid; grid-template-columns:var(--sidebar-width) minmax(0,1fr); min-height:100svh; }
+  aside { position:sticky; top:0; align-self:start; height:100dvh; display:flex; flex-direction:column; min-width:0; border-right:1px solid var(--line); background:var(--surface); z-index:6; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:12px 14px 12px 20px; }
+  header strong { font-size:20px; letter-spacing:-.7px; }
+  .menu-button { display:grid; place-items:center; width:44px; border:0; border-radius:5px; color:var(--accent); background:transparent; }
+  .menu-button:hover { background:var(--accent-soft); }
+  .history { display:flex; flex-direction:column; min-height:0; padding:22px 14px 8px; }
+  .ledger-heading,.times-toggle,summary { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .ledger-heading { padding:0 3px 12px; }
+  .ledger-heading, summary span,.empty { color:var(--muted); font-size:13px; }
+  .results { overflow:auto; overscroll-behavior:contain; } details { border-top:1px solid var(--line); }
+  summary { padding:7px 5px; min-height:44px; cursor:pointer; font-variant-numeric:tabular-nums; list-style:none; }
+  summary::-webkit-details-marker { display:none; } details:first-child b { color:var(--accent); }
+  details p { margin:0 5px 12px; font:13px/1.5 var(--font-mono); } .empty { margin:4px; }
+  .times-toggle { display:none; }
+  .session-trigger { width:100%; min-width:0; display:flex; align-items:center; gap:10px; text-align:left; background:transparent; border:0; border-block:1px solid var(--line); border-radius:0; padding:10px 18px; }
+  .session-trigger:hover:enabled { background:var(--subtle); }
+  .session-trigger:focus-visible { outline-offset:-2px; }
+  .session-trigger kbd { margin-left:auto; }
+  .session-trigger span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  kbd { font:12px var(--font); border:1px solid var(--line); padding:1px 4px; border-radius:3px; color:var(--muted); }
+  @media (pointer:coarse) { kbd { display:none; } }
   .timer { display:block; margin:32px auto 0; padding:12px 24px; border:0; background:transparent; font-family:var(--font); font-size:clamp(64px, 10vw, 112px); font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
   .timer { cursor:default; }
   .timer::after { content:''; position:absolute; inset:0; }
   .timer:focus-visible { outline:none; }
   .holding { color:var(--error); } .ready { color:#24844c; }
   .quiet { position:relative; z-index:1; }
-  @media (min-width:768px) { .single { white-space:nowrap; font-size:min(32px, calc(100cqw / (var(--characters) * .61))); } }
-  @media (max-width:767px) { .timer-page { padding:clamp(90px,18svh,160px) 24px 32px; } .scramble { white-space:pre-line; font-size:24px; } .timer { margin-top:32px; font-size:72px; padding:12px 0; } }
+  @media (max-width:767px) {
+    .workspace { display:flex; flex-direction:column; }
+    aside { position:relative; width:min(var(--sidebar-width),100%); height:auto; border:0; background:var(--surface); }
+    header { padding:4px 12px; }
+    .session-trigger { padding-inline:12px; } .times-toggle { display:flex; background:transparent; border:0; text-align:left; padding:6px 14px; font-size:13px; }
+    .times-toggle span { color:var(--muted); } .history { display:none; padding:0 12px; } .history.visible { display:flex; } .ledger-heading { display:none; } .results { max-height:30dvh; }
+    .timer-page { flex:1; min-height:65svh; padding:clamp(32px,7svh,70px) 20px 32px; } .timer { margin-top:32px; font-size:72px; padding:12px 0; } }
 </style>

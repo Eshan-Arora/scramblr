@@ -10,7 +10,7 @@ export default defineConfig({
     name: 'offline',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const assets = Object.keys(bundle).filter(name => /\.(js|css)$/.test(name));
+      const assets = Object.keys(bundle).filter(name => /\.(js|css|woff2)$/.test(name));
       const entry = assets.find(name => name.startsWith('assets/index-') && name.endsWith('.js')) ?? 'app';
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
 const CACHE = ${JSON.stringify('scramblr-')} + ${JSON.stringify(entry)};

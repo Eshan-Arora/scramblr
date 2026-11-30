@@ -10,14 +10,14 @@ export class ScrambleHistory {
   private history: string[] = [];
   private next?: ReturnType<typeof prepareScramble>;
 
-  constructor(private readonly page: string) {
-    this.event = savedEvent(page);
+  constructor(private readonly page: string, initial = savedEvent(page)) {
+    this.event = initial;
   }
 
-  select(event: typeof this.event) {
-    if (event.id === this.event.id) return;
+  select(event: typeof this.event, restart = false) {
+    if (!restart && event.id === this.event.id) return;
     this.event = event;
-    try { localStorage.setItem('scramblr.event.' + this.page, event.id); } catch { /* Keep the choice for this visit. */ }
+    if (this.page !== 'timer') try { localStorage.setItem('scramblr.event.' + this.page, event.id); } catch { /* Keep the choice for this visit. */ }
     this.history = [];
     this.position = -1;
     this.text = '…';

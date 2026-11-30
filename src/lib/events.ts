@@ -4,6 +4,7 @@ export const events = [
   ['333oh', '3×3 One-Handed', 'oh'], ['clock', 'Clock'], ['minx', 'Megaminx'],
   ['pyram', 'Pyraminx'], ['skewb', 'Skewb'], ['sq1', 'Square-1', 'square1'],
   ['444bf', '4×4 Blindfolded', '4bld'], ['555bf', '5×5 Blindfolded', '5bld'],
+  ['fto', 'FTO', 'face turning octahedron face-turning octahedron'],
 ].map(([id, label, aliases = '']) => ({ id, label, search: (label + ' ' + id + ' ' + aliases).toLowerCase().replaceAll('×', 'x') }));
 
 export const defaultEvent = events.find(event => event.id === '333')!;

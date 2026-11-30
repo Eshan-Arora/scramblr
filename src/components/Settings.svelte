@@ -7,15 +7,17 @@
   import { colors, opposite, type Color } from '../lib/cube';
   import { bufferOptions } from '../lib/buffers';
   import Dropdown from './Dropdown.svelte';
-  import type { Settings } from '../lib/settings';
+  import { timerUpdates, type TimerUpdate, type Settings } from '../lib/settings';
   let { settings, update }: { settings: Settings; update: (settings: Settings) => void } = $props();
   let search = $state('');
   let searchInput: HTMLInputElement;
   const terms = $derived(search.toLowerCase().trim().split(/\s+/).filter(Boolean));
   const matches = (text: string) => terms.every(term => fuzzyRank(text, term) < 3);
-  const showScheme = $derived(matches('blind letter letters scheme schemes speffz custom configure configuration alphabet positions colors edges corners stickers'));
-  const showOrientation = $derived(matches('blind solving orientation top front color yellow blue white green red orange'));
-  const showBuffers = $derived(matches('blind hide buffer buffers pieces edge edges corner corners positions colors'));
+  const showUpdate = $derived(matches('time timer update display precision actual none inspection 0.1'));
+  const showInspection = $derived(matches('time inspection count up down direction blindfolded bld'));
+  const showScheme = $derived(matches('blind training letter letters scheme schemes speffz custom configure configuration alphabet positions colors edges corners stickers'));
+  const showOrientation = $derived(matches('blind training solving orientation top front color yellow blue white green red orange'));
+  const showBuffers = $derived(matches('blind training hide buffer buffers pieces edge edges corner corners positions colors'));
   onMount(() => { searchInput.focus({ preventScroll: true }); });
   function searchShortcut(e: KeyboardEvent) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isEditing(e.target)) return;
@@ -40,9 +42,24 @@
     <input type="search" bind:this={searchInput} bind:value={search} data-settings-search aria-label="Search settings" aria-keyshortcuts="/" placeholder="Search settings" autocomplete="off" spellcheck={false} />
     <kbd aria-hidden="true">/</kbd>
   </div>
-  {#if !showScheme && !showOrientation && !showBuffers}<p class="no-results" role="status">No settings match “{search}”.</p>{/if}
+  {#if !showUpdate && !showInspection && !showScheme && !showOrientation && !showBuffers}<p class="no-results" role="status">No settings match “{search}”.</p>{/if}
+  <section aria-labelledby="time-heading" hidden={!showUpdate && !showInspection}>
+    <h2 id="time-heading">Time</h2>
+    {#if showUpdate}<div class="setting-row"><label for="timer-update">Timer update</label>
+      <Dropdown id="timer-update" label="Timer update" value={settings.timerUpdate} options={[...timerUpdates]} onchange={value => update({ ...settings, timerUpdate:value as TimerUpdate })} />
+    </div>{/if}
+    {#if showInspection}
+      <label class="toggle-row"><span>Inspection</span><input type="checkbox" role="switch" checked={settings.inspection} onchange={e => update({ ...settings, inspection:e.currentTarget.checked })} /></label>
+      {#if settings.inspection}<div class="nested">
+        <div class="setting-row"><label for="inspection-direction">Count direction</label>
+          <Dropdown id="inspection-direction" label="Count direction" value={settings.inspectionDirection} options={[{value:'down',label:'Down'},{value:'up',label:'Up'}]} onchange={value => update({ ...settings, inspectionDirection:value as 'up' | 'down' })} />
+        </div>
+        <label class="toggle-row"><span>Include blindfolded events</span><input type="checkbox" role="switch" checked={settings.blindInspection} onchange={e => update({ ...settings, blindInspection:e.currentTarget.checked })} /></label>
+      </div>{/if}
+    {/if}
+  </section>
   <section aria-labelledby="blind-settings-heading" hidden={!showScheme && !showOrientation && !showBuffers}>
-  <h2 id="blind-settings-heading">Blind</h2>
+  <h2 id="blind-settings-heading">Blind Training</h2>
   <div class="scheme-setting" hidden={!showScheme}>
     <label class="scheme-label" for="letter-scheme">Letter scheme</label>
     <div class="scheme-controls"><Dropdown id="letter-scheme" label="Letter scheme" value={settings.letterScheme} options={settings.customScheme ? [{ value: 'speffz', label: 'Speffz' }, { value: 'custom', label: 'Custom' }] : [{ value: 'speffz', label: 'Speffz' }]} onchange={value => { update({ ...settings, letterScheme: value as 'speffz' | 'custom' }); editingScheme = false; }} /><button class="quiet" bind:this={customButton} aria-expanded={editingScheme} onclick={() => { editingScheme = !editingScheme; }}>{settings.customScheme ? 'Edit custom…' : 'Custom…'}</button></div>
@@ -80,14 +97,21 @@
   .scheme-controls :global(.app-select) { flex:1; min-width:0; }
   .scheme-controls .quiet { white-space:nowrap; }
 
-  h3 { font-size:14px; font-weight:400; margin:24px 0 0; }
+  h3 { font-size:14px; font-weight:600; margin:24px 0 0; }
   .toggle-row { margin-top:32px; }
   .toggle-row { display:flex; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; font-size:16px; }
   .toggle-row input { appearance:none; width:40px; min-height:24px; height:24px; padding:2px; margin:10px 0; border:0; border-radius:20px; background:#a4ada6; cursor:pointer; }
   .toggle-row input::before { content:''; display:block; width:20px; height:20px; border-radius:50%; background:white; }
   .toggle-row input:checked { background:var(--accent); }
   .toggle-row input:checked::before { transform:translateX(16px); }
-  .settings-page { max-width:720px; margin:0 auto; padding:88px 24px 48px; }
-  h1 { margin:0 0 24px; font-size:24px; } h2 { font-size:16px; margin:0 0 12px; }
+  .settings-page { max-width:640px; margin:0 auto; padding:clamp(24px,5vh,58px) 24px 48px; }
+  .settings-page > section { margin-top:30px; }
+  .setting-row { display:grid; grid-template-columns:1fr minmax(110px,40%); align-items:center; gap:12px; }
+  .setting-row, .toggle-row { border-bottom:1px solid var(--line); padding-block:6px; }
+  @media (max-width:767px) { .settings-page { padding-top:68px; } }
+  .nested { border-left:2px solid var(--line); padding:6px 0 0 16px; margin:4px 0 0 4px; font-size:14px; }
+  .nested .toggle-row { font-size:14px; }
+  #time-heading ~ .toggle-row,.nested .toggle-row { margin-top:8px; }
+  h1 { margin:0 0 24px; font-size:24px; } h2 { font-size:20px; color:var(--accent); border-bottom:2px solid var(--accent); padding-bottom:8px; margin:0 0 16px; }
   .fields { display:flex; gap:24px; margin-top:24px; } .field { display:grid; gap:10px; flex:1; min-width:0; font-size:14px; }
 </style>

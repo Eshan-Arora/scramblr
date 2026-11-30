@@ -14,8 +14,8 @@
 
 - Blind contains Positions and Colors. Colors shows an isolated piece with all its colors visible and the target sticker outlined. Map colors to the home letter in the selected scheme using the saved orientation; preserve corner handedness. Both trainers share rapid input, mode selection, feedback, and mobile layout.
 
-- Desktop navigation starts open; mobile navigation starts closed. Time uses a 300 ms red-to-green hold, starts on release, and stops on the next Space press or touch. Keep the result visible while preparing the next scramble.
+- Time starts with navigation closed and the session ledger in the left column. Navigation replaces the ledger in the same-width column. On mobile, session times expand on demand. Other pages start with desktop navigation open and mobile navigation closed. Time uses a 300 ms red-to-green hold, starts on release, and stops on the next Space press or touch. Keep the result visible while preparing the next scramble.
 
 - In Positions, all target faces use short dashes at 30% opacity for the three edges meeting at the rear-left-bottom corner. Apply the same treatment to overlapping target-face borders; keep the other nine cube edges solid.
 
-- Settings opens with its search field focused. `/` focuses search while on Settings unless another text field is being edited. Search filters letter scheme, orientation, and buffer controls.
+- Settings opens with its search field focused. `/` focuses search while on Settings unless another text field is being edited. Search filters Time and Blind Training settings. Inspection is optional and defaults off for blindfolded events. A tap starts inspection, then the normal 300 ms hold and release starts the solve. Timer update affects the live display only.
