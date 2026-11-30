@@ -85,6 +85,8 @@
   let held: 'key' | 'pointer' | null = null;
   let started = 0;
   let pressed = 0;
+  const inspectionRestartDelayMs = 500;
+  let inspectionAllowedAt = 0;
   let frame = 0;
   let readyTimeout: ReturnType<typeof setTimeout>;
   let inspectionStart = $state<number | null>(null);
@@ -117,7 +119,9 @@
   }
   function draw() { elapsed = performance.now() - (inspectionStart ?? started); frame = requestAnimationFrame(draw); }
   function stop() {
-    elapsed = performance.now() - started;
+    const stoppedAt = performance.now();
+    elapsed = stoppedAt - started;
+    inspectionAllowedAt = stoppedAt + inspectionRestartDelayMs;
     const entry = scrambles.current;
     if (entry) entry.solveId = sessions.record(elapsed, entry.text, inspectionPenalty);
     cancelAnimationFrame(frame); phase = 'idle'; void scrambles.advance();
@@ -127,7 +131,10 @@
     held = source;
     if (phase === 'running') { stop(); return; }
     if (scrambles.busy || scrambles.failed) return;
-    if (phase === 'idle' && useInspection) { phase = 'inspection-pending'; return; }
+    if (phase === 'idle' && useInspection) {
+      if (performance.now() >= inspectionAllowedAt) phase = 'inspection-pending';
+      return;
+    }
     pressed = performance.now(); phase = 'holding';
     readyTimeout = setTimeout(() => { if (held && active) phase = 'ready'; }, 300);
   }
