@@ -2,7 +2,7 @@ import { savedEvent, timerEvents } from './events';
 
 export type Session = { id: string; name: string; eventId: string; used: number };
 export type Penalty = '+2' | 'DNF';
-export type Solve = { id: string; sessionId: string; timeMs: number; scramble: string; at: number; penalty?: Penalty };
+export type Solve = { id: string; sessionId: string; timeMs: number; scramble: string; eventId: string; at: number; penalty?: Penalty };
 const prefix = 'scramblr.sessions.v1.';
 const sessionKey = prefix + 'session.';
 const solveKey = prefix + 'solve.';
@@ -78,8 +78,8 @@ export class Sessions {
     this.write(solveKey + solve.id, JSON.stringify(updated));
     this.solves = this.solves.map(row => row.id === solve.id ? updated : row);
   }
-  record(timeMs: number, scramble: string, penalty?: Penalty) {
-    const solve: Solve = { id: crypto.randomUUID(), sessionId: this.activeId, timeMs, scramble, penalty, at: Date.now() };
+  record(timeMs: number, scramble: string, eventId: string, penalty?: Penalty) {
+    const solve: Solve = { id: crypto.randomUUID(), sessionId: this.activeId, timeMs, scramble, eventId, penalty, at: Date.now() };
     this.write(solveKey + solve.id, JSON.stringify(solve));
     this.solves = [...this.solves, solve];
     this.select(this.active);

@@ -123,7 +123,7 @@
     elapsed = stoppedAt - started;
     inspectionAllowedAt = stoppedAt + inspectionRestartDelayMs;
     const entry = scrambles.current;
-    if (entry) entry.solveId = sessions.record(elapsed, entry.text, inspectionPenalty);
+    if (entry) entry.solveId = sessions.record(elapsed, entry.text, scrambles.event.id, inspectionPenalty);
     cancelAnimationFrame(frame); phase = 'idle'; void scrambles.advance();
   }
   function press(source: 'key' | 'pointer') {

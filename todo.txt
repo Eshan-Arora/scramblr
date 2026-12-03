@@ -1,15 +1,7 @@
-# timer
+timer
 - persist times and settings
  - requires login (email sign in code infinite session length?)
- - sessions
-   - good session picker: sort by scramble or time
-- inspection
-  - other cstimer settings like timer update
-- cstimer import
-- draw scramble
-- different cube scrambles
-- copy scramble
-- mobile: swipe motions for new scramble on timer
+ - cstimer import
 
 extra
 - typing input
