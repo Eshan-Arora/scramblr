@@ -7,6 +7,12 @@ const prefix = 'scramblr.sessions.v1.';
 const sessionKey = prefix + 'session.';
 const solveKey = prefix + 'solve.';
 
+function newRecordId() {
+  // Wi-Fi previews over HTTP have getRandomValues but lack randomUUID.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export class Sessions {
   rows = $state<Session[]>([]);
   solves = $state.raw<Solve[]>([]);
@@ -62,7 +68,7 @@ export class Sessions {
   }
   create(name: string, eventId: string) {
     const position = (this.rows.at(-1)?.position ?? -1) + 1;
-    this.rows.push({ id: crypto.randomUUID(), name, eventId, used: Date.now(), position });
+    this.rows.push({ id: newRecordId(), name, eventId, used: Date.now(), position });
     this.select(this.rows[this.rows.length - 1]);
   }
   move(id: string, targetId: string) {
@@ -116,7 +122,7 @@ export class Sessions {
     this.solves = this.solves.map(row => row.id === solve.id ? updated : row);
   }
   record(timeMs: number, scramble: string, eventId: string, penalty?: Penalty) {
-    const solve: Solve = { id: crypto.randomUUID(), sessionId: this.activeId, timeMs, scramble, eventId, penalty, at: Date.now() };
+    const solve: Solve = { id: newRecordId(), sessionId: this.activeId, timeMs, scramble, eventId, penalty, at: Date.now() };
     this.write(solveKey + solve.id, JSON.stringify(solve));
     this.solves = [...this.solves, solve];
     this.select(this.active);
