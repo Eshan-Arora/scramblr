@@ -8,7 +8,7 @@
   let { sessions, choose, close, changeEvent, editCurrentEvent, deleteSession }: { deleteSession: (session: Session) => void; changeEvent: (session: Session, id: string) => void; editCurrentEvent: boolean; sessions: Sessions; choose: (s: Session) => void; close: () => void } = $props();
   const columns = ['Name', 'Event', 'Solves', 'Date'] as const;
   type Column = typeof columns[number];
-  let sort = $state<Column>('Date');
+  let sort = $state<Column>();
   let direction = $state(-1);
   let query = $state('');
   let dialog: HTMLDialogElement;
@@ -53,6 +53,7 @@
     const sorted = sessions.rows.map(session => ({
       session, event:timerEvents.find(e => e.id === session.eventId)!, count:counts.get(session.id) ?? 0
     })).sort((a,b) => {
+      if (!sort) return a.session.position - b.session.position;
       const diff = sort === 'Name' ? collator.compare(a.session.name,b.session.name)
         : sort === 'Event' ? timerEvents.indexOf(a.event) - timerEvents.indexOf(b.event)
         : sort === 'Solves' ? a.count - b.count : a.session.used - b.session.used;
@@ -61,8 +62,67 @@
     return fuzzySearch(sorted, query.replaceAll('×','x'), row => row.session.name + ' ' + row.event.search);
   });
   function order(column: Column) {
-    direction = column === sort ? -direction : column === 'Date' || column === 'Solves' ? -1 : 1;
-    sort = column; cursor = 0;
+    const initial = column === 'Date' || column === 'Solves' ? -1 : 1;
+    if (column !== sort) { sort = column; direction = initial; }
+    else if (direction === initial) direction = -initial;
+    else sort = undefined;
+    cursor = 0;
+  }
+  const reorderable = $derived(!sort && !query.trim() && !renaming && !editingEvent);
+  let scroll = $state<HTMLDivElement>(null!);
+  let drag = $state<{ id: string; pointer: number; target: string; y: number; x: number }>();
+  let frame = 0;
+  let pending: { id: string; pointer: number; x: number; y: number; row: HTMLElement } | undefined;
+  let hold: ReturnType<typeof setTimeout>;
+  let suppressClick = false;
+
+  function trackDrag() {
+    if (!drag) return;
+    const box = scroll.getBoundingClientRect();
+    if (drag.x >= box.left && drag.x <= box.right) {
+      if (drag.y < box.top + 30) scroll.scrollTop -= 8;
+      else if (drag.y > box.bottom - 30) scroll.scrollTop += 8;
+    }
+    const row = document.elementFromPoint(drag.x, drag.y)?.closest<HTMLElement>('tr[data-session]');
+    drag.target = row && scroll.contains(row) ? row.dataset.session! : '';
+    frame = requestAnimationFrame(trackDrag);
+  }
+  function cancelDrag() {
+    clearTimeout(hold);
+    pending = undefined;
+    cancelAnimationFrame(frame);
+    drag = undefined;
+  }
+  function beginDrag() {
+    if (!pending) return;
+    const { id, pointer, x, y, row } = pending;
+    pending = undefined;
+    row.setPointerCapture(pointer);
+    drag = { id, pointer, target: id, x, y };
+    suppressClick = true;
+    trackDrag();
+  }
+  function startDrag(e: PointerEvent, id: string) {
+    if (!reorderable || !e.isPrimary || e.button !== 0 || !(e.target instanceof Element)
+      || e.target.closest('.row-action,input')) return;
+    pending = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, row: e.currentTarget as HTMLElement };
+    if (e.pointerType === 'touch') hold = setTimeout(beginDrag, 300);
+  }
+  function movePointer(e: PointerEvent) {
+    if (pending?.pointer === e.pointerId && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) >= 5) {
+      if (e.pointerType === 'touch') cancelDrag(); else beginDrag();
+    }
+    if (drag?.pointer === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; }
+  }
+  function drop(e: PointerEvent) {
+    if (drag?.pointer === e.pointerId && reorderable) {
+      const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('tr[data-session]');
+      if (row && scroll.contains(row)) sessions.move(drag.id, row.dataset.session!);
+    }
+    if (drag?.pointer === e.pointerId || pending?.pointer === e.pointerId) cancelDrag();
+  }
+  function preventScrollWhileDragging(e: TouchEvent) {
+    if (drag && e.cancelable) e.preventDefault();
   }
   async function newSession() {
     let number = sessions.rows.length + 1;
@@ -93,7 +153,13 @@
     }
   }
   function listShortcut(e: KeyboardEvent) {
-    if (creating || renaming || editingEvent || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
+    if (creating || renaming || editingEvent || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (e.target !== search) dialog.focus();
+      navigate(e);
+      return;
+    }
+    if (e.target === search) { if (e.key === 'Enter') navigate(e); return; }
     if (e.key.toLowerCase() === 'n') { e.preventDefault(); if (!e.repeat) void newSession(); return; }
     if (/^[1-9]$/.test(e.key)) {
       const row = rows[Number(e.key) - 1];
@@ -105,7 +171,12 @@
     }
   }
   const date = new Intl.DateTimeFormat(undefined,{ month:'short',day:'numeric' });
-  onMount(() => { dialog.showModal(); dialog.focus(); if (editCurrentEvent) editingEvent = sessions.activeId; });
+  onMount(() => {
+    dialog.showModal();
+    dialog.focus();
+    if (editCurrentEvent) editingEvent = sessions.activeId;
+    dialog.addEventListener('touchmove', preventScrollWhileDragging, { passive: false });
+    return () => { dialog.removeEventListener('touchmove', preventScrollWhileDragging); cancelDrag(); }; });
 </script>
 {#snippet pencilIcon()}<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m3 13 10-10 4 4L7 17l-5 1zM11 5l4 4"/></svg>{/snippet}
 {#snippet eventsList(selected: string, pick: (id: string) => void, cancel: () => void)}
@@ -116,7 +187,10 @@
     </SearchList>
   </div>
 {/snippet}
-<dialog class:list={!creating} bind:this={dialog} onkeydown={listShortcut} aria-label="Sessions" oncancel={e => { if (editingEvent) { e.preventDefault(); closeRowEditor(); } else if (eventOpen) { e.preventDefault(); closeEvents(); } else close(); }} onclick={e => { if (e.target === dialog) close(); }}>
+<svelte:window onpointermove={movePointer} onpointerup={drop} onpointercancel={cancelDrag} onblur={cancelDrag} />
+<dialog onpointerdowncapture={() => suppressClick = false} onclickcapture={e => {
+  if (suppressClick && e.detail) { e.preventDefault(); e.stopPropagation(); suppressClick = false; }
+}} class:list={!creating} bind:this={dialog} onkeydown={listShortcut} aria-label="Sessions" oncancel={e => { if (editingEvent) { e.preventDefault(); closeRowEditor(); } else if (eventOpen) { e.preventDefault(); closeEvents(); } else close(); }} onclick={e => { if (e.target === dialog) close(); }}>
   <div class="panel">
     <header><h2>Sessions</h2><button class="icon" aria-label="Close sessions" onclick={close}>×</button></header>
     {#if creating}
@@ -131,14 +205,18 @@
         <button class="quiet" disabled={!name.trim()}>Create</button>
       </form>
     {:else}
-      <input bind:this={search} bind:value={query} oninput={() => cursor = 0} onkeydown={navigate} aria-label="Search sessions" type="search" autocomplete="off" />
-      <div class="scroll"><table><thead><tr>
+      <input bind:this={search} bind:value={query} oninput={() => cursor = 0} aria-label="Search sessions" type="search" autocomplete="off" />
+      <div class="scroll" bind:this={scroll}><table><thead><tr>
         {#each columns as col}<th aria-sort={sort === col ? direction === 1 ? 'ascending' : 'descending' : undefined}>
           <button onclick={() => order(col)}>{col}{sort === col ? direction === 1 ? ' ↑' : ' ↓' : ''}</button>
         </th>{/each}<th aria-label="Actions"></th>
       </tr></thead><tbody>
         {#each rows as row,i (row.session.id)}
-          <tr class:current={row.session.id === sessions.activeId} class:highlight={i === cursor} onclick={e => { if (!(e.target instanceof Element && e.target.closest('button,input'))) choose(row.session); }}>
+          <tr data-session={row.session.id} class:reorderable onpointerdown={e => startDrag(e, row.session.id)}
+            oncontextmenu={e => { if (pending || drag) e.preventDefault(); }}
+            class:drop-above={drag?.target === row.session.id && rows.findIndex(r => r.session.id === drag?.id) > i}
+            class:drop-below={drag?.target === row.session.id && rows.findIndex(r => r.session.id === drag?.id) < i}
+            class:current={row.session.id === sessions.activeId} class:highlight={i === cursor} onclick={e => { if (!(e.target instanceof Element && e.target.closest('button,input'))) choose(row.session); }}>
             <td><div class="name-cell"><span class="ordinal" aria-hidden="true">{i + 1}</span>
               {#if renaming === row.session.id}
                 <input class="rename-input" bind:this={renameInput} bind:value={name} aria-label="Session name" autocomplete="off"
@@ -198,13 +276,18 @@
   th { position:sticky; top:0; background:var(--surface); color:var(--muted); font-weight:400; }
   th button,.name { text-align:left; padding:4px 6px; } td { border-top:1px solid var(--line); padding:2px 6px; }
   td:first-child { padding:0; width:44%; } .name-cell { display:flex; align-items:center; padding-left:6px; } .name { flex:1; min-width:0; overflow-wrap:anywhere; }
-  .pencil { color:var(--muted); } .row-action { opacity:0; flex:none; } tr:hover .row-action,tr:focus-within .row-action { opacity:1; }
+  .pencil { color:var(--muted); } .row-action { opacity:0; flex:none; } .row-action:focus-visible { opacity:1; }
+  @media (hover:hover) { tr:hover .row-action { opacity:1; } }
   @media (hover:none), (pointer:coarse) { .row-action { opacity:1; min-width:44px; } }
   .rename-input { min-width:0; width:100%; margin:2px 4px; }
-  .panel:has(input[type="search"]:focus) .highlight .name { text-decoration:underline; }
+  .highlight { background:var(--subtle); }
   kbd { margin-left:5px; color:var(--muted); font:12px var(--font); }
   .ordinal { min-width:2ch; flex-shrink:0; text-align:right; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  tbody tr { cursor:pointer; } .current { background:var(--accent-soft); } tr:not(.current):hover td { background:var(--subtle); }
+  .reorderable,.reorderable .name { cursor:grab; user-select:none; -webkit-touch-callout:none; }
+  .reorderable:active,.reorderable:active .name { cursor:grabbing; }
+  .drop-above td { box-shadow:inset 0 2px var(--accent); }
+  .drop-below td { box-shadow:inset 0 -2px var(--accent); }
+  tbody tr:not(.reorderable) { cursor:pointer; } .current { background:var(--accent-soft); } tr:not(.current):hover td { background:var(--subtle); }
   .event-cell { display:flex; align-items:center; justify-content:space-between; }
   .event { display:inline-flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap; }
   footer { border-top:1px solid var(--line); padding-top:8px; }

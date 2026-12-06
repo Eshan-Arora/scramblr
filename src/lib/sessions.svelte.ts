@@ -1,6 +1,6 @@
 import { savedEvent, timerEvents } from './events';
 
-export type Session = { id: string; name: string; eventId: string; used: number };
+export type Session = { id: string; name: string; eventId: string; used: number; position: number };
 export type Penalty = '+2' | 'DNF';
 export type Solve = { id: string; sessionId: string; timeMs: number; scramble: string; eventId: string; at: number; penalty?: Penalty };
 const prefix = 'scramblr.sessions.v1.';
@@ -25,6 +25,23 @@ export class Sessions {
         if (key.startsWith(solveKey)) solves.push(record);
         else this.rows.push(record);
       }
+      // Older sessions used most-recent-first order, with names breaking ties.
+      const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+      this.rows.sort((a, b) => {
+        const aPlaced = Number.isFinite(a.position);
+        const bPlaced = Number.isFinite(b.position);
+        if (aPlaced !== bPlaced) return aPlaced ? -1 : 1;
+        return (aPlaced ? a.position - b.position : 0) || b.used - a.used
+          || names.compare(a.name, b.name) || a.id.localeCompare(b.id);
+      });
+      let nextPosition = 0;
+      for (const session of this.rows) {
+        if (!Number.isFinite(session.position)) {
+          session.position = nextPosition;
+          this.save(session);
+        }
+        nextPosition = session.position + 1;
+      }
       this.solves = solves;
       last = localStorage.getItem(prefix + 'active') ?? '';
     } catch { this.saveFailed = true; }
@@ -44,8 +61,28 @@ export class Sessions {
     this.write(prefix + 'active', session.id);
   }
   create(name: string, eventId: string) {
-    this.rows.push({ id: crypto.randomUUID(), name, eventId, used: Date.now() });
+    const position = (this.rows.at(-1)?.position ?? -1) + 1;
+    this.rows.push({ id: crypto.randomUUID(), name, eventId, used: Date.now(), position });
     this.select(this.rows[this.rows.length - 1]);
+  }
+  move(id: string, targetId: string) {
+    const from = this.rows.findIndex(row => row.id === id);
+    const to = this.rows.findIndex(row => row.id === targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    const ordered = [...this.rows];
+    const [session] = ordered.splice(from, 1);
+    ordered.splice(to, 0, session);
+    const before = ordered[to - 1]?.position;
+    const after = ordered[to + 1]?.position;
+    const position = before === undefined ? after! - 1 : after === undefined ? before + 1 : (before + after) / 2;
+    if (position > (before ?? -Infinity) && position < (after ?? Infinity)) {
+      session.position = position;
+      this.save(session);
+    } else {
+      // Repeated drops into the same gap can exhaust floating-point precision.
+      ordered.forEach((row, i) => { row.position = i; this.save(row); });
+    }
+    this.rows = ordered;
   }
   remove(session: Session) {
     try {
