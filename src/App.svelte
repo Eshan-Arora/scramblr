@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, type Component } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { Dialog } from 'bits-ui';
   import Account from './components/Account.svelte';
   import { account, initialize, dismissBanner } from './lib/account.svelte';
@@ -9,6 +9,10 @@
   import QuickSwitcher from './components/QuickSwitcher.svelte';
   import { pages, type Page } from './lib/navigation';
   import Scramble from './components/Scramble.svelte';
+  import { startScrambleCache } from './scrambles';
+  import { Sessions } from './lib/sessions.svelte';
+  import { ScrambleHistory } from './lib/scramble-history.svelte';
+  import Trainer from './components/Trainer.svelte';
   import Timer from './components/Timer.svelte';
   import SettingsPage from './components/Settings.svelte';
   import { defaults, type Settings } from './lib/settings';
@@ -19,6 +23,18 @@
     return pages.find(page => page.id === id)?.id ?? 'time';
   }
   let page = $state<Page>(currentPage());
+  // Keep the timer's prepared scramble and history when navigating away.
+  let timerData = $state.raw<{ owner: string; sessions: Sessions; scrambles: ScrambleHistory }>();
+  $effect(() => {
+    if (!account.ready) return;
+    const owner = account.owner;
+    const data = untrack(() => {
+      const sessions = new Sessions();
+      return { owner, sessions, scrambles: new ScrambleHistory('timer', sessions.event) };
+    });
+    timerData = data;
+    return () => data.scrambles.dispose();
+  });
   let settingsReturnPage: Page = 'time';
   function setPage(next: Page) {
     if (next === 'settings' && page !== 'settings') settingsReturnPage = page;
@@ -30,7 +46,7 @@
   let main: HTMLElement;
   function focusPage() { (main.querySelector<HTMLElement>('[data-trainer-input]') ?? main).focus({ preventScroll: true }); }
   async function toggleSidebar() {
-    if (page === 'time') {
+    if (page === 'time' && !mobile) {
       timeMenu = !timeMenu;
       if (!timeMenu) { await tick(); focusPage(); }
       return;
@@ -42,8 +58,6 @@
   let settings = $state<Settings>({ ...defaults });
   let settingsOwner = $state('');
   let storageFailed = $state(false);
-  let Trainer = $state<Component<{ settings: Settings; update: (s: Settings) => void; blocked: boolean; exercise: 'positions' | 'colors' }> | null>(null);
-  let loadFailed = $state(false);
   function update(s: Settings) {
     const fields: Partial<Settings> = Object.fromEntries(Object.entries(s).filter(([key,value])=>
       JSON.stringify(value)!==JSON.stringify(settings[key as keyof Settings])));
@@ -58,13 +72,11 @@
     const sub=liveQuery(()=>preferences(owner)).subscribe(s=>{settings=s;settingsOwner=owner;});
     return ()=>sub.unsubscribe();
   });
-  function navigate(next: Page, keyboard = false) { if (next === 'time') timeMenu = keyboard;
+  function navigate(next: Page, keyboard = false) { if (next === 'time') timeMenu = keyboard && !mobile;
     else if (keyboard && page === 'time') sidebar = true;
     setPage(next);
     if (keyboard) tick().then(() => document.querySelector<HTMLElement>('nav [aria-current="page"]')?.focus());
     window.location.hash = next === 'time' ? '' : next; if (mobile && !keyboard) sidebar = false; }
-  async function loadTrainer() { try { loadFailed = false; Trainer = (await import('./components/Trainer.svelte')).default; } catch { loadFailed = true; } }
-  $effect(() => { if ((page === 'positions' || page === 'colors') && !Trainer && !loadFailed) void loadTrainer(); });
   function keydown(e: KeyboardEvent) {
     if(account.dialog)return;
     if (e.key === 'Escape' && page === 'settings' && !switcher && !(mobile && sidebar)
@@ -83,6 +95,7 @@
     else if (!switcher) navigate('settings');
   }
   onMount(() => {
+    const stopCache = startScrambleCache();
     void initialize().catch(()=>account.error='Couldn’t open saved data on this device. Reload to try again.');
     const params=new URLSearchParams(location.search);
     account.dialog=params.has('token')||params.has('error');
@@ -91,36 +104,34 @@
     const resize = () => { mobile = media.matches; sidebar = !mobile; };
     const route = () => setPage(currentPage());
     resize(); route(); media.addEventListener('change', resize); window.addEventListener('hashchange', route);
-    return () => { media.removeEventListener('change', resize); window.removeEventListener('hashchange', route); };
+    return () => { stopCache(); media.removeEventListener('change', resize); window.removeEventListener('hashchange', route); };
   });
 </script>
 <svelte:window onkeydown={keydown} />
 {#snippet menuIcon()}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.5" /></svg>{/snippet}
 {#snippet collapseIcon()}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 10H4m6-6-6 6 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>{/snippet}
-{#if page !== 'time'}
 {#if mobile}
   <Dialog.Root bind:open={sidebar}>
-    <Dialog.Trigger class="menu-toggle" aria-label="Open sidebar">{@render menuIcon()}</Dialog.Trigger>
+    <Dialog.Trigger class={page === 'time' ? 'menu-toggle time-toggle' : 'menu-toggle'} aria-label="Open sidebar">{@render menuIcon()}</Dialog.Trigger>
     <Dialog.Portal><Dialog.Overlay class="drawer-overlay" /><Dialog.Content class="drawer" onEscapeKeydown={e => e.preventDefault()}><Dialog.Title class="sr-only">Navigation</Dialog.Title><Dialog.Description class="sr-only">Choose a page</Dialog.Description><Navigation current={page} {navigate} {modifier} leave={focusPage} /><Dialog.Close class="drawer-close" aria-label="Close sidebar">{@render collapseIcon()}</Dialog.Close></Dialog.Content></Dialog.Portal>
   </Dialog.Root>
-{:else}
+{:else if page !== 'time'}
   {#if sidebar}
     <aside><button class="drawer-close" aria-label="Close sidebar" aria-expanded="true" title={`${modifier}B`} onclick={toggleSidebar}>{@render collapseIcon()}</button><Navigation current={page} {navigate} {modifier} leave={focusPage} /></aside>
   {:else}
     <button class="menu-toggle" aria-label="Open sidebar" aria-expanded="false" title={`${modifier}B`} onclick={toggleSidebar}>{@render menuIcon()}</button>
   {/if}
 {/if}
-{/if}
 <main bind:this={main} tabindex="-1" class:with-sidebar={page !== 'time' && sidebar && !mobile}>
   <div hidden={page !== 'scramble'}><Scramble active={page === 'scramble' && !(mobile && sidebar) && !switcher} /></div>
-  {#if page === 'time' && account.ready}
-    {#key account.owner}<Timer {settings} active={!switcher && !account.dialog} menuOpen={timeMenu} {toggleSidebar} {modifier}>
+  {#if page === 'time' && timerData?.owner === account.owner && timerData}
+    {#key account.owner}<Timer {...timerData} {settings} active={!switcher && !account.dialog && !(mobile && sidebar)} menuOpen={!mobile && timeMenu} {toggleSidebar} {modifier}>
       {#snippet navigation()}<Navigation embedded current={page} {navigate} {modifier} leave={focusPage} />{/snippet}
     </Timer>{/key}
   {/if}
   {#if page === 'settings' && account.ready && settingsOwner===account.owner}<SettingsPage {settings} {update} />{/if}
   {#if (page === 'positions' || page === 'colors')}
-    {#if Trainer}<Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} blocked={(mobile && sidebar) || switcher || account.dialog} />{:else}<div class="loading" role="status">{#if loadFailed}<button class="quiet" onclick={loadTrainer}>Retry loading trainer</button>{:else}Loading cube…{/if}</div>{/if}
+    <Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} blocked={(mobile && sidebar) || switcher || account.dialog} />
   {/if}
   {#if storageFailed}<p class="storage-error" role="status">Settings work for this visit, but couldn’t be saved.</p>{/if}
 </main>
@@ -134,6 +145,5 @@
   .account-banner{position:fixed;bottom:12px;right:12px;max-width:min(460px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px;z-index:2}.account-banner button{background:transparent;color:var(--accent);border:0;white-space:nowrap;min-height:40px}
   aside { position:fixed; inset:0 auto 0 0; width:var(--sidebar-width); background:var(--surface); border-right:1px solid var(--line); }
   main { min-width:0; min-height:100svh; } main.with-sidebar { margin-left:var(--sidebar-width); }
-  .loading { padding:30svh 24px; text-align:center; color:var(--muted); }
   .storage-error { padding:12px 24px; font-size:13px; color:var(--error); }
 </style>

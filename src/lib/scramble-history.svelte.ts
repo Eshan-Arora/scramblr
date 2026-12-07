@@ -8,8 +8,8 @@ export class ScrambleHistory {
   busy = $state(false);
   failed = $state(false);
   readonly current = $derived(this.history[this.position]);
-  readonly text = $derived(this.current?.text ?? '…');
-  private next?: ReturnType<typeof prepareScramble>;
+  readonly text = $derived(this.current?.text ?? 'Generating scramble…');
+  private request?: ReturnType<typeof prepareScramble>;
 
   constructor(private readonly page: string, initial = savedEvent(page)) {
     this.event = initial;
@@ -22,7 +22,7 @@ export class ScrambleHistory {
     this.history = [];
     this.position = -1;
     this.failed = this.busy = false;
-    this.next = undefined;
+    this.request = undefined;
     void this.advance();
   }
 
@@ -41,17 +41,18 @@ export class ScrambleHistory {
       return;
     }
     this.busy = true;
-    const pending = this.next ??= prepareScramble(this.event.id);
+    const pending = prepareScramble(this.event.id);
+    this.request = pending;
     const result = await pending;
-    if (this.next !== pending) return;
+    if (this.request !== pending) return;
     this.failed = Boolean(result.error);
     if (result.text !== undefined) {
       this.history.push({ text: result.text });
       this.position = this.history.length - 1;
     }
-    this.next = prepareScramble(this.event.id);
+    this.request = undefined;
     this.busy = false;
   }
 
-  dispose() { this.next = undefined; }
+  dispose() { this.request = undefined; }
 }

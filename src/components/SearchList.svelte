@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends { label: string }">
   import { onMount, type Snippet } from 'svelte';
+  import { mobileControls } from '../lib/mobile';
   import { fuzzySearch } from '../lib/search';
   let { options, icon, selected, keyOf, textOf = option => option.label, normalize = value => value,
     label, initialQuery = '', onchoose, onescape }: {
@@ -10,13 +11,14 @@
   const id = $props.id();
   let query = $state('');
   let index = $state(0);
-  let input: HTMLInputElement;
-  const results = $derived(fuzzySearch(options, normalize(query), textOf));
+  let input = $state<HTMLInputElement>();
+  let list: HTMLDivElement;
+  const results = $derived(fuzzySearch(options, mobileControls.current ? '' : normalize(query), textOf));
   function reveal() { document.getElementById(id + '-' + index)?.scrollIntoView({ block: 'nearest' }); }
   onMount(() => {
-    query = initialQuery;
+    query = mobileControls.current ? '' : initialQuery;
     index = query ? 0 : Math.max(0, options.findIndex(option => keyOf(option) === selected));
-    input.focus({ preventScroll: true }); reveal();
+    (mobileControls.current ? list : input)?.focus({ preventScroll: true }); reveal();
   });
   function keydown(e: KeyboardEvent) {
     if (e.isComposing) return;
@@ -27,8 +29,12 @@
     }
   }
 </script>
+{#if !mobileControls.current}
 <input bind:this={input} bind:value={query} oninput={() => index = 0} onkeydown={keydown} aria-label={label} role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={results[index] ? id + '-' + index : undefined} autocomplete="off" />
-<div class="results" role="listbox" aria-label={label} {id}>
+{/if}
+<div class="results" bind:this={list} tabindex={mobileControls.current ? 0 : undefined}
+  aria-activedescendant={mobileControls.current && results[index] ? id + '-' + index : undefined}
+  onkeydown={e => { if (e.target === list) keydown(e); }} role="listbox" aria-label={label} {id}>
   {#each results as option, i (keyOf(option))}
     <button type="button" role="option" id={id + '-' + i} tabindex="-1" aria-selected={selected === keyOf(option)} class:highlight={i === index} onclick={() => onchoose(option)}><span class="label">{@render icon?.(option)}{option.label}</span>{#if selected === keyOf(option)}<span aria-hidden="true">✓</span>{/if}</button>
   {/each}

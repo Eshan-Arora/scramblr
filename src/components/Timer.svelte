@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import { ScrambleHistory } from '../lib/scramble-history.svelte';
-  import { Sessions, type Session, type Solve, type Penalty } from '../lib/sessions.svelte';
+  import type { ScrambleHistory } from '../lib/scramble-history.svelte';
+  import type { Sessions, Session, Solve, Penalty } from '../lib/sessions.svelte';
   import SolveActions from './SolveActions.svelte';
   import SessionsDialog from './SessionsDialog.svelte';
   import ScrambleDiagram from './ScrambleDiagram.svelte';
@@ -9,13 +9,12 @@
   import EventIcon from './EventIcon.svelte';
   import { isEditing } from '../lib/shortcuts';
   import type { Settings } from '../lib/settings';
-  let { settings, active, menuOpen, toggleSidebar, modifier, navigation }: {
+  let { sessions, scrambles, settings, active, menuOpen, toggleSidebar, modifier, navigation }: {
+    sessions: Sessions; scrambles: ScrambleHistory;
     settings: Settings; active: boolean; menuOpen: boolean; toggleSidebar: () => void; modifier: string; navigation: Snippet;
   } = $props();
   let showTimes = $state(false);
-  let phase = $state<'idle' | 'inspection-pending' | 'inspecting' | 'holding' | 'ready' | 'running'>('idle');
-  const sessions = new Sessions();
-  const scrambles = new ScrambleHistory('timer', sessions.event);
+  let phase = $state<'idle' | 'inspection-pending' | 'inspecting' | 'holding' | 'ready' | 'cancel-ready' | 'running'>('idle');
   $effect(()=>{if(scrambles.event.id!==sessions.event.id)scrambles.select(sessions.event,true);});
   let elapsed = $state(0);
   let sessionsOpen = $state(false);
@@ -155,6 +154,8 @@
   }
   let touch: { id: number; x: number; y: number; canSwipe: boolean; moved: boolean } | null = null;
 
+  let cancelProgress = $state(0);
+
   function touchDown(e: PointerEvent & { currentTarget: HTMLButtonElement }) {
     if (e.pointerType !== 'touch' || !e.isPrimary || e.button !== 0 || held || !active || sessionsOpen) return;
     e.preventDefault();
@@ -164,7 +165,15 @@
   }
 
   function touchMove(e: PointerEvent) {
-    if (!touch?.canSwipe || touch.id !== e.pointerId || touch.moved) return;
+    if (!touch || touch.id !== e.pointerId || touch.moved) return;
+    const down = e.clientY - touch.y;
+    if (phase === 'ready' || phase === 'cancel-ready') {
+      cancelProgress = down > 1.5 * Math.abs(e.clientX - touch.x) ? Math.min(1, down / 48) : 0;
+      if (cancelProgress === 1) touch.canSwipe = false;
+      phase = cancelProgress === 1 ? 'cancel-ready' : 'ready';
+      if (cancelProgress > 0) return;
+    }
+    if (!touch.canSwipe) return;
     if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 16) return;
     touch.moved = true;
     clearTimeout(readyTimeout);
@@ -174,16 +183,19 @@
   function touchUp(e: PointerEvent) {
     if (touch?.id !== e.pointerId) return;
     touchMove(e);
+    if (phase === 'cancel-ready') { cancelHold(); return; }
+    cancelProgress = 0;
     const { x, y, moved } = touch;
     touch = null;
     release('pointer');
-    const left = x - e.clientX;
-    if (moved && active && !sessionsOpen && left >= 48 && left > 1.5 * Math.abs(e.clientY - y)) {
+    const right = e.clientX - x;
+    if (moved && active && !sessionsOpen && right >= 48 && right > 1.5 * Math.abs(e.clientY - y)) {
       void scrambles.advance();
     }
   }
 
   function cancelHold() {
+    cancelProgress = 0;
     touch = null;
     held = null; clearTimeout(readyTimeout);
     if (phase !== 'running') { cancelAnimationFrame(frame); inspectionStart = null; phase = 'idle'; }
@@ -224,10 +236,10 @@
   }
   function keyup(e: KeyboardEvent) { if (e.code === 'Space') { if (held === 'key') e.preventDefault(); release('key'); } }
   onMount(() => {
-    void scrambles.advance();
+    if (scrambles.position < 0) void scrambles.advance();
     const visibility = () => { if (document.hidden) cancelHold(); };
     document.addEventListener('visibilitychange', visibility);
-    return () => { scrambles.dispose(); cancelHold(); cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', visibility); };
+    return () => { cancelHold(); cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', visibility); };
   });
 </script>
 <svelte:window onkeydown={keydown} onkeyup={keyup} onblur={cancelHold} />
@@ -262,13 +274,22 @@
   {#if sessionsOpen}<SessionsDialog {deleteSession} {sessions} {changeEvent} {editCurrentEvent} choose={chooseSession} close={closeSessions} />{/if}
   {#if sessions.saveFailed}<p role="status">Couldn’t save session data on this device.</p>{/if}
   <ScrambleText {scrambles} idle={phase === 'idle'} />
-  <button class="timer" class:holding={phase === 'holding'} class:ready={phase === 'ready'} data-phase={phase}
+  <button class="timer" class:holding={phase === 'holding' || phase === 'cancel-ready'} class:ready={phase === 'ready'} data-phase={phase}
     aria-label={phase === 'running' ? 'Stop timer' : inspectionStart !== null ? 'Inspecting. Hold, then release to solve' : useInspection ? 'Start inspection' : `Time ${display}. Hold, then release to start`}
     onpointerdown={touchDown} onpointermove={touchMove} onpointerup={touchUp}
     onpointercancel={e => { if (touch?.id === e.pointerId) cancelHold(); }}
     onlostpointercapture={e => { if (touch?.id === e.pointerId) cancelHold(); }} oncontextmenu={e => e.preventDefault()}>{display}</button>
+  {#if phase === 'inspecting'}
+    <button class="quiet cancel-inspection" aria-label="Cancel inspection" onclick={cancelHold}>Cancel</button>
+  {/if}
+  {#if cancelProgress > 0}
+    <div class="cancel-zone" style:--progress={cancelProgress} role="status">
+      {#if phase === 'cancel-ready'}Release to cancel{/if}
+    </div>
+  {/if}
   {#if scrambles.failed}<button class="quiet" onclick={() => void scrambles.advance()}>Retry</button>{/if}
   <footer>
+  <div class="mobile-average" aria-label="Current average of five">ao5 <strong>{stats.find(column => column.label === 'ao5')?.current ?? '—'}</strong></div>
   <div class="stats">
     <table aria-label="Session statistics">
       <thead><tr><td></td>{#each stats as column}<th scope="col">{column.label}</th>{/each}</tr></thead>
@@ -307,6 +328,7 @@
   .timer-page { display:flex; flex-direction:column; position:relative; min-height:100svh; padding:clamp(110px, 24svh, 280px) 24px 40px; text-align:center; container-type:inline-size; }
   footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; margin-top:auto; padding-top:32px; }
   footer :global(.diagram) { margin-left:auto; }
+  .mobile-average { display:none; }
   .stats { min-width:0; max-width:100%; overflow-x:auto; position:relative; }
   .stats table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
   .stats td,.stats th { padding:6px clamp(7px,1.8vw,24px); text-align:right; white-space:nowrap; }
@@ -332,6 +354,7 @@
   details p { margin:0 5px 12px; font:13px/1.5 var(--font-mono); } .empty { margin:4px; }
   .times-toggle { display:none; }
   .session-trigger { width:100%; min-width:0; display:flex; align-items:center; gap:10px; text-align:left; background:transparent; border:0; border-block:1px solid var(--line); border-radius:0; padding:10px 18px; }
+  .session-trigger:disabled { opacity:1; }
   .session-trigger:hover:enabled { background:var(--subtle); }
   .session-trigger:focus-visible { outline-offset:-2px; }
   .session-trigger kbd { margin-left:auto; }
@@ -340,15 +363,33 @@
   @media (pointer:coarse) { kbd { display:none; } }
   .timer { display:block; margin:32px auto 0; padding:12px 24px; border:0; background:transparent; font-family:var(--font); font-size:clamp(64px, 10vw, 112px); font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
   .timer { cursor:default; }
-  .timer::after { content:''; position:absolute; inset:0; }
+  .timer::after { content:''; position:absolute; inset:0; z-index:1; }
   .timer:focus-visible { outline:none; }
   .holding { color:var(--error); } .ready { color:#24844c; }
-  .quiet { position:relative; z-index:1; }
+  .cancel-inspection { align-self:center; min-width:80px; }
+  .cancel-zone { position:absolute; inset:auto 0 0; z-index:2; pointer-events:none; display:grid; place-items:center;
+    min-height:calc(56px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);
+    background:linear-gradient(transparent, color-mix(in srgb, var(--error) 20%, var(--surface)));
+    border-bottom:3px solid var(--error); color:var(--error); font-weight:bold; opacity:var(--progress); }
+  .quiet { position:relative; z-index:2; }
+  @media (any-pointer:coarse) {
+    .workspace { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+    .workspace :global(dialog) { -webkit-user-select:auto; user-select:auto; -webkit-touch-callout:default; }
+    .workspace :global(input) { -webkit-user-select:text; user-select:text; }
+  }
   @media (max-width:767px) {
     .workspace { display:flex; flex-direction:column; }
-    aside { position:relative; width:min(var(--sidebar-width),100%); height:auto; border:0; background:var(--surface); }
-    header { padding:4px 12px; }
+    aside { position:relative; width:100%; height:auto; border:0; background:var(--surface); }
+    header { min-height:calc(max(12px,env(safe-area-inset-top)) + 52px); padding: max(12px,env(safe-area-inset-top)) 16px 8px 64px; justify-content:flex-end; }
+    .menu-button { display:none; }
     .session-trigger { padding-inline:12px; } .times-toggle { display:flex; background:transparent; border:0; text-align:left; padding:6px 14px; font-size:13px; }
     .times-toggle span { color:var(--muted); } .history { display:none; padding:0 12px; } .history.visible { display:flex; } .ledger-heading { display:none; } .results { max-height:30dvh; }
+    aside { display:grid; grid-template-columns:minmax(0,1fr) auto; border-bottom:1px solid var(--line); }
+    header,.history,aside :global(nav) { grid-column:1/-1; }
+    .session-trigger,.times-toggle { border:0; border-top:1px solid var(--line); }
+    footer { flex-wrap:nowrap; padding-top:18px; }
+    .stats { display:none; }
+    .mobile-average { display:flex; align-items:baseline; gap:8px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .mobile-average strong { color:var(--ink); }
     .timer-page { flex:1; min-height:65svh; padding:clamp(32px,7svh,70px) 20px 32px; } .timer { margin-top:32px; font-size:72px; padding:12px 0; } }
 </style>
