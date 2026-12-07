@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { copyText } from '../lib/clipboard';
   import type { Solve, Penalty } from '../lib/sessions.svelte';
   let { solve, toggle, remove, canRemove }: { solve: Solve; toggle: (penalty: Penalty) => void; remove: () => void; canRemove: boolean } = $props();
   const penalties = ['+2', 'DNF'] as const;
@@ -7,7 +8,7 @@
   let timeout: ReturnType<typeof setTimeout>;
   async function copy() {
     try {
-      await navigator.clipboard.writeText(solve.scramble);
+      await copyText(solve.scramble);
       feedback = 'Copied';
     } catch { feedback = 'Copy failed'; }
     clearTimeout(timeout);

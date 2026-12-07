@@ -6,6 +6,7 @@ export default defineConfig({
   server: { watch: { usePolling: true, interval: 250 } },
   // Keep solver worker URLs relative to cubing's original modules in development.
   optimizeDeps: { exclude: ['cubing'] },
+  worker: { format: 'es' },
   plugins: [svelte(), {
     name: 'offline',
     apply: 'build',
