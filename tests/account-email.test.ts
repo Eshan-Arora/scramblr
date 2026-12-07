@@ -13,7 +13,7 @@ test('account emails send the reviewed copy and action URL through the Worker bi
     const url = env.APP_ORIGIN + '/' + kind;
     await sendEmail(env, 'solver@example.org', url, kind);
     assert.deepEqual(sent.pop(), {
-      from: env.EMAIL_FROM, to: 'solver@example.org', subject: emails[kind].subject,
+      from: { name: 'Scramblr', email: env.EMAIL_FROM }, to: 'solver@example.org', subject: emails[kind].subject,
       text: [emails[kind].intro, url, footer].join('\n\n'),
     });
   }

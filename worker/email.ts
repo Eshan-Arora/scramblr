@@ -17,7 +17,7 @@ export async function sendEmail(env: MailConfig, to: string, url: string, kind: 
   const { subject, intro } = emails[kind];
   const text = [intro, url, footer].join('\n\n');
   const local = env.LOCAL_MAILBOX === '1' && new URL(env.APP_ORIGIN).hostname === 'localhost';
-  const message = { from: env.EMAIL_FROM, to, subject, text };
+  const message = { from: { name: 'Scramblr', email: env.EMAIL_FROM }, to, subject, text };
   if (local) {
     const response = await fetch('http://127.0.0.1:8794', {
       method: 'POST',
