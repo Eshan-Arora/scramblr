@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { account } from '../lib/account.svelte';
+  import { guest } from '../lib/storage';
   import { pages, type Page } from '../lib/navigation';
   let { current, navigate, modifier, leave, embedded = false }: { embedded?: boolean; current: Page; navigate: (page: Page, keyboard?: boolean) => void; modifier: string; leave: () => void } = $props();
   let nav: HTMLElement;
@@ -19,6 +21,7 @@
     {#if page.id === 'positions'}<span class="section-label">Blind Training</span>{/if}
     <button onkeydown={keydown} class:settings-link={page.id === 'settings'} class:chosen={current === page.id} aria-current={current === page.id ? 'page' : undefined} onclick={() => navigate(page.id)}>{page.label}{#if page.id === 'settings'}<kbd>{modifier},</kbd>{/if}</button>
   {/each}
+  <button onclick={()=>account.dialog=true}>{account.owner===guest?'Sign in':'Account'}</button>
 </nav>
 <style>
   nav { display:flex; flex-direction:column; gap:4px; height:100%; padding:24px 12px; }

@@ -2,7 +2,6 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import type { ScrambleHistory } from '../lib/scramble-history.svelte';
   import type { Sessions, Session, Solve, Penalty } from '../lib/sessions.svelte';
-  import { rollingAverages, solveScore } from '../lib/session-stats';
   import SolveActions from './SolveActions.svelte';
   import SessionsDialog from './SessionsDialog.svelte';
   import ScrambleDiagram from './ScrambleDiagram.svelte';
@@ -16,6 +15,7 @@
   } = $props();
   let showTimes = $state(false);
   let phase = $state<'idle' | 'inspection-pending' | 'inspecting' | 'holding' | 'ready' | 'cancel-ready' | 'running'>('idle');
+  $effect(()=>{if(scrambles.event.id!==sessions.event.id)scrambles.select(sessions.event,true);});
   let elapsed = $state(0);
   let sessionsOpen = $state(false);
   let deleting = $state<Solve>();
@@ -31,22 +31,21 @@
   }
   async function confirmDelete() {
     if (!deleting) return;
-    if (!sessions.removeSolve(deleting)) { deleteFailed = true; return; }
+    if (!await sessions.removeSolve(deleting)) { deleteFailed = true; return; }
     confirmation.close();
     await tick();
     document.querySelector('main')?.focus({ preventScroll:true });
   }
-  const solves = $derived(sessions.solves.filter(solve => solve.sessionId === sessions.activeId).sort((a,b) => b.at - a.at));
+  const solves = $derived(sessions.solves);
+  const total = $derived(sessions.counts.get(sessions.activeId) ?? 0);
   const stats = $derived.by(() => {
-    const scores = solves.map(solveScore);
-    const bestIndex = scores.reduce((best, score, i) => score < scores[best] ? i : best, 0);
-    const single = { label: 'Solve', current: solves.length ? result(solves[0]) : '—', best: solves.length ? result(solves[bestIndex]) : '—' };
+    const single = {label:'Solve',current:solves[0]?result(solves[0]):'—',best:sessions.bestTime?result(sessions.bestTime):'—'};
     const averageTime = (score: number) => score === Infinity ? 'DNF' : format(score * 10);
-    return [single, ...rollingAverages(scores).map(({ size, current, best }) => ({
+    return [single, ...sessions.averages.map(({ size, current, best }) => ({
       label: 'ao' + size, current: averageTime(current), best: averageTime(best)
     }))];
   });
-  const solveCount = $derived(solves.length + (solves.length === 1 ? ' solve' : ' solves'));
+  const solveCount = $derived(total + (total === 1 ? ' solve' : ' solves'));
   let list = $state<HTMLElement>();
   const newestId = $derived(solves[0]?.id);
   $effect(() => { if (newestId && list) list.scrollTop = 0; });
@@ -256,11 +255,12 @@
     <div class="ledger-heading">{solveCount}</div>
     <div class="results" bind:this={list}>
       {#each solves as solve,i (solve.id)}
-        <details><summary aria-current={solve.id === highlightedId ? 'true' : undefined}><span>{solves.length-i}</span><b>{result(solve)}</b></summary>
+        <details><summary aria-current={solve.id === highlightedId ? 'true' : undefined}><span>{total-i}</span><b>{result(solve)}</b></summary>
           <p>{solve.scramble}</p>
           <SolveActions {solve} canRemove={phase === 'idle'} remove={() => requestDelete(solve)} toggle={penalty => sessions.setPenalty(solve, solve.penalty === penalty ? undefined : penalty)} />
         </details>
       {:else}<p class="empty">No solves yet</p>{/each}
+      {#if solves.length < total}<button class="quiet" onclick={()=>sessions.limit+=100}>Show older solves</button>{/if}
     </div>
   </section>
   {/if}
