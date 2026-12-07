@@ -3,6 +3,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "scramblr.app/*", "zone_name": "scramblr.app" }],
   "workers_dev": false,
   "preview_urls": false,
   "vars": { "APP_ORIGIN": "https://scramblr.app", "EMAIL_FROM": "accounts@scramblr.app" },
