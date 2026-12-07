@@ -45,7 +45,7 @@
   let timeMenu = $state(false);
   let switcher = $state(false);
   let main: HTMLElement;
-  function focusPage() { (main.querySelector<HTMLElement>('[data-trainer-input]') ?? main).focus({ preventScroll: true }); }
+  function focusPage() { (main.querySelector<HTMLElement>('[data-trainer-input], [data-time-input]') ?? main).focus({ preventScroll: true }); }
   async function toggleSidebar() {
     if (page === 'time' && !mobile) {
       timeMenu = !timeMenu;
@@ -111,9 +111,12 @@
 <svelte:window onkeydown={keydown} />
 {#snippet menuIcon()}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.5" /></svg>{/snippet}
 {#snippet collapseIcon()}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16 10H4m6-6-6 6 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>{/snippet}
+{#snippet mobileTrigger()}<Dialog.Trigger class={page === 'time' ? 'menu-toggle time-toggle' : 'menu-toggle'} aria-label="Open sidebar">{@render menuIcon()}</Dialog.Trigger>{/snippet}
 {#if mobile}
   <Dialog.Root bind:open={sidebar}>
-    <Dialog.Trigger class={page === 'time' ? 'menu-toggle time-toggle' : 'menu-toggle'} aria-label="Open sidebar">{@render menuIcon()}</Dialog.Trigger>
+    {#if page === 'settings'}
+      <header class="settings-bar">{@render mobileTrigger()}<strong>scramblr</strong></header>
+    {:else}{@render mobileTrigger()}{/if}
     <Dialog.Portal><Dialog.Overlay class="drawer-overlay" /><Dialog.Content class="drawer" onEscapeKeydown={e => e.preventDefault()}><Dialog.Title class="sr-only">Navigation</Dialog.Title><Dialog.Description class="sr-only">Choose a page</Dialog.Description><Navigation current={page} {navigate} {modifier} leave={focusPage} /><Dialog.Close class="drawer-close" aria-label="Close sidebar">{@render collapseIcon()}</Dialog.Close></Dialog.Content></Dialog.Portal>
   </Dialog.Root>
 {:else if page !== 'time'}
@@ -156,5 +159,9 @@
   .expiry-banner button:last-child { width:36px; font-size:22px; text-decoration:none; }
   aside { position:fixed; inset:0 auto 0 0; width:var(--sidebar-width); background:var(--surface); border-right:1px solid var(--line); }
   main { min-width:0; min-height:100svh; } main.with-sidebar { margin-left:var(--sidebar-width); }
+  .settings-bar { position:sticky; top:0; z-index:10; display:flex; align-items:center; justify-content:space-between;
+    padding:max(12px,env(safe-area-inset-top)) 16px 8px 12px; background:var(--surface); border-bottom:1px solid var(--line); }
+  .settings-bar :global(.menu-toggle) { position:static; }
+  .settings-bar strong { font-size:20px; letter-spacing:-.7px; }
   .storage-error { padding:12px 24px; font-size:13px; color:var(--error); }
 </style>

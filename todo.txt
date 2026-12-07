@@ -1,13 +1,11 @@
 timer
-- persist times and settings
- - requires login (email sign in code infinite session length?)
  - cstimer import
 
 extra
-- typing input
 - session agnostic prs (cross-session statistics)
 - animation on pb
   - super big one on overall pb
+  - proportional to number of solves in session
 - multiphase timer
 - stackmat wired input
 

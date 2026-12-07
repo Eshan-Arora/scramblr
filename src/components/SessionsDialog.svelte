@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { mobileControls } from '../lib/mobile';
   import EventIcon from './EventIcon.svelte';
   import SearchList from './SearchList.svelte';
   import { timerEvents } from '../lib/events';
@@ -30,6 +31,7 @@
   }
   let creating = $state(false);
   let editingEvent = $state('');
+  let actionsFor = $state('');
   let pencil: HTMLButtonElement | undefined;
   function closeRowEditor() {
     editingEvent = '';
@@ -68,8 +70,7 @@
   let scroll = $state<HTMLDivElement>(null!);
   let drag = $state<{ id: string; pointer: number; target: string; y: number; x: number }>();
   let frame = 0;
-  let pending: { id: string; pointer: number; x: number; y: number; row: HTMLElement } | undefined;
-  let hold: ReturnType<typeof setTimeout>;
+  let pending: { id: string; pointer: number; x: number; y: number; since: number; row: HTMLElement } | undefined;
   let suppressClick = false;
 
   function trackDrag() {
@@ -84,7 +85,6 @@
     frame = requestAnimationFrame(trackDrag);
   }
   function cancelDrag() {
-    clearTimeout(hold);
     pending = undefined;
     cancelAnimationFrame(frame);
     drag = undefined;
@@ -101,12 +101,12 @@
   function startDrag(e: PointerEvent, id: string) {
     if (!reorderable || !e.isPrimary || e.button !== 0 || !(e.target instanceof Element)
       || e.target.closest('.row-action,input')) return;
-    pending = { id, pointer: e.pointerId, x: e.clientX, y: e.clientY, row: e.currentTarget as HTMLElement };
-    if (e.pointerType === 'touch') hold = setTimeout(beginDrag, 300);
+    pending = { id, since:performance.now(), pointer: e.pointerId, x: e.clientX, y: e.clientY, row: e.currentTarget as HTMLElement };
   }
   function movePointer(e: PointerEvent) {
     if (pending?.pointer === e.pointerId && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) >= 5) {
-      if (e.pointerType === 'touch') cancelDrag(); else beginDrag();
+      if (e.pointerType === 'touch' && performance.now() - pending.since < 300) cancelDrag();
+      else beginDrag();
     }
     if (drag?.pointer === e.pointerId) { drag.x = e.clientX; drag.y = e.clientY; }
   }
@@ -149,7 +149,7 @@
     }
   }
   function listShortcut(e: KeyboardEvent) {
-    if (creating || renaming || editingEvent || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (creating || renaming || editingEvent || actionsFor || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (e.target !== search) dialog.focus();
       navigate(e);
@@ -185,8 +185,9 @@
 {/snippet}
 <svelte:window onpointermove={movePointer} onpointerup={drop} onpointercancel={cancelDrag} onblur={cancelDrag} />
 <dialog onpointerdowncapture={() => suppressClick = false} onclickcapture={e => {
-  if (suppressClick && e.detail) { e.preventDefault(); e.stopPropagation(); suppressClick = false; }
-}} class:list={!creating} bind:this={dialog} onkeydown={listShortcut} aria-label="Sessions" oncancel={e => { if (editingEvent) { e.preventDefault(); closeRowEditor(); } else if (eventOpen) { e.preventDefault(); closeEvents(); } else close(); }} onclick={e => { if (e.target === dialog) close(); }}>
+  if (suppressClick && e.detail) { e.preventDefault(); e.stopPropagation(); suppressClick = false; return; }
+  if (e.target instanceof Element && !e.target.closest('.more,.action-menu')) actionsFor = '';
+}} class:list={!creating} bind:this={dialog} onkeydown={listShortcut} aria-label="Sessions" oncancel={e => { if (actionsFor) { e.preventDefault(); actionsFor = ''; pencil?.focus({ preventScroll:true }); } else if (editingEvent) { e.preventDefault(); closeRowEditor(); } else if (eventOpen) { e.preventDefault(); closeEvents(); } else close(); }} onclick={e => { if (e.target === dialog) close(); }}>
   <div class="panel">
     <header><h2>Sessions</h2><button class="icon" aria-label="Close sessions" onclick={close}>×</button></header>
     {#if creating}
@@ -223,20 +224,30 @@
                   }} />
               {:else}
                 <button class="name" aria-keyshortcuts={i < 9 ? String(i + 1) : undefined} aria-current={row.session.id === sessions.activeId ? 'true' : undefined} onclick={() => choose(row.session)}>{row.session.name}</button>
-                <button class="row-action pencil" aria-label={'Rename ' + row.session.name} onclick={() => rename(row.session)}>
+                {#if !mobileControls.current}<button class="row-action pencil" aria-label={'Rename ' + row.session.name} onclick={() => rename(row.session)}>
                   {@render pencilIcon()}
-                </button>
+                </button>{/if}
               {/if}
             </div></td>
             <td><div class="event-cell"><span class="event" title={row.event.label} aria-label={row.event.label}><EventIcon id={row.event.id} />{row.event.label.replace(' Blindfolded',' BLD').replace(' One-Handed',' OH')}</span>
-              <button class="row-action pencil" aria-label={'Edit event for ' + row.session.name} aria-expanded={editingEvent === row.session.id}
-                onclick={e => { pencil = e.currentTarget; editingEvent = editingEvent === row.session.id ? '' : row.session.id; }}>{@render pencilIcon()}</button>
+              {#if !mobileControls.current}<button class="row-action pencil" aria-label={'Edit event for ' + row.session.name} aria-expanded={editingEvent === row.session.id}
+                onclick={e => { pencil = e.currentTarget; editingEvent = editingEvent === row.session.id ? '' : row.session.id; }}>{@render pencilIcon()}</button>{/if}
             </div></td>
             <td>{row.count}</td><td title={new Date(row.session.used).toLocaleString()}>{date.format(row.session.used)}</td>
-            <td class="actions"><button class="row-action trash" aria-label={'Delete ' + row.session.name} onclick={() => confirmDelete(row.session)}>
+            <td class="actions">{#if mobileControls.current}
+              <button class="more row-action" aria-label={'Actions for ' + row.session.name} aria-expanded={actionsFor === row.session.id}
+                onclick={e => { pencil = e.currentTarget; editingEvent = ''; actionsFor = actionsFor === row.session.id ? '' : row.session.id; }}>•••</button>
+            {:else}<button class="row-action trash" aria-label={'Delete ' + row.session.name} onclick={() => confirmDelete(row.session)}>
               <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8 8v6m4-6v6"/></svg>
-            </button></td>
+            </button>{/if}</td>
           </tr>
+          {#if mobileControls.current && actionsFor === row.session.id}
+            <tr><td colspan="5"><div class="action-menu">
+              <button onclick={() => { actionsFor = ''; void rename(row.session); }}>Rename</button>
+              <button onclick={() => { actionsFor = ''; editingEvent = row.session.id; }}>Change event</button>
+              <button class="trash" onclick={() => { actionsFor = ''; void confirmDelete(row.session); }}>Delete</button>
+            </div></td></tr>
+          {/if}
           {#if editingEvent === row.session.id}
             <tr><td colspan="5">{@render eventsList(row.session.eventId, id => { changeEvent(row.session, id); closeRowEditor(); }, closeRowEditor)}</td></tr>
           {/if}
@@ -259,6 +270,9 @@
   .destructive { background:var(--error); border-color:var(--error); color:white; }
   .destructive:hover { background:var(--error); border-color:var(--error); }
   .actions { width:1%; padding-inline:0; }
+  .more { min-width:44px; opacity:1; color:var(--muted); letter-spacing:1px; }
+  .action-menu { display:flex; flex-wrap:wrap; justify-content:flex-end; background:var(--subtle); }
+  .action-menu button { padding:8px 12px; }
   .trash { color:var(--error); }
   dialog { color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:0; width:min(560px,calc(100vw - 24px)); max-height:85dvh; box-shadow:0 12px 48px #0002; }
   dialog.list { --gutter:clamp(6px,1.5vmin,20px); width:min(760px,calc(100% - 2 * var(--gutter))); height:min(720px,86dvh); max-width:none; max-height:none; }

@@ -3,6 +3,7 @@
   import type { ScrambleHistory } from '../lib/scramble-history.svelte';
   import type { Sessions, Session, Solve, Penalty } from '../lib/sessions.svelte';
   import SolveActions from './SolveActions.svelte';
+  import TypedTime from './TypedTime.svelte';
   import SessionsDialog from './SessionsDialog.svelte';
   import ScrambleDiagram from './ScrambleDiagram.svelte';
   import ScrambleText from './ScrambleText.svelte';
@@ -63,7 +64,7 @@
   });
   function closeSessions() {
     sessionsOpen = false; editCurrentEvent = false;
-    tick().then(() => document.querySelector('main')?.focus({ preventScroll:true }));
+    tick().then(() => (document.querySelector<HTMLElement>('[data-time-input]') ?? document.querySelector('main'))?.focus({ preventScroll:true }));
   }
   function chooseSession(session: Session) {
     sessions.select(session);
@@ -89,7 +90,8 @@
   let readyTimeout: ReturnType<typeof setTimeout>;
   let inspectionStart = $state<number | null>(null);
   let inspectionPenalty: Penalty | undefined;
-  const useInspection = $derived(settings.inspection && (settings.blindInspection || !sessions.active.eventId.endsWith('bf')));
+  const typing = $derived(settings.timerInput === 'typing');
+  const useInspection = $derived(!typing && settings.inspection && (settings.blindInspection || !sessions.active.eventId.endsWith('bf')));
   const display = $derived.by(() => {
     if (inspectionStart !== null) {
       if (settings.timerUpdate === 'none') return 'inspect';
@@ -120,9 +122,15 @@
     const stoppedAt = performance.now();
     elapsed = stoppedAt - started;
     inspectionAllowedAt = stoppedAt + inspectionRestartDelayMs;
+    cancelAnimationFrame(frame); phase = 'idle';
+    recordTime(elapsed, inspectionPenalty);
+  }
+  function recordTime(ms: number, penalty?: Penalty) {
     const entry = scrambles.current;
-    if (entry) entry.solveId = sessions.record(elapsed, entry.text, scrambles.event.id, inspectionPenalty);
-    cancelAnimationFrame(frame); phase = 'idle'; void scrambles.advance();
+    if (!entry || scrambles.busy || scrambles.failed) return false;
+    entry.solveId = sessions.record(ms, entry.text, scrambles.event.id, penalty);
+    void scrambles.advance();
+    return true;
   }
   function press(source: 'key' | 'pointer') {
     if (!active || sessionsOpen || held) return;
@@ -231,7 +239,7 @@
       else scrambles.previous();
       return;
     }
-    if (e.code !== 'Space') return;
+    if (typing || e.code !== 'Space') return;
     e.preventDefault(); press('key');
   }
   function keyup(e: KeyboardEvent) { if (e.code === 'Space') { if (held === 'key') e.preventDefault(); release('key'); } }
@@ -274,11 +282,16 @@
   {#if sessionsOpen}<SessionsDialog {deleteSession} {sessions} {changeEvent} {editCurrentEvent} choose={chooseSession} close={closeSessions} />{/if}
   {#if sessions.saveFailed}<p role="status">Couldn’t save session data on this device.</p>{/if}
   <ScrambleText {scrambles} idle={phase === 'idle'} />
+  {#if typing}
+    {#key sessions.activeId}<TypedTime {format} save={recordTime} available={!scrambles.busy && !scrambles.failed && !!scrambles.current}
+      active={active && !menuOpen && !sessionsOpen && !deleting} />{/key}
+  {:else}
   <button class="timer" class:holding={phase === 'holding' || phase === 'cancel-ready'} class:ready={phase === 'ready'} data-phase={phase}
     aria-label={phase === 'running' ? 'Stop timer' : inspectionStart !== null ? 'Inspecting. Hold, then release to solve' : useInspection ? 'Start inspection' : `Time ${display}. Hold, then release to start`}
     onpointerdown={touchDown} onpointermove={touchMove} onpointerup={touchUp}
     onpointercancel={e => { if (touch?.id === e.pointerId) cancelHold(); }}
     onlostpointercapture={e => { if (touch?.id === e.pointerId) cancelHold(); }} oncontextmenu={e => e.preventDefault()}>{display}</button>
+  {/if}
   {#if phase === 'inspecting'}
     <button class="quiet cancel-inspection" aria-label="Cancel inspection" onclick={cancelHold}>Cancel</button>
   {/if}

@@ -2,6 +2,7 @@
   import { account } from '../lib/account.svelte';
   import { guest } from '../lib/storage';
   import { onMount, tick } from 'svelte';
+  import { mobileControls } from '../lib/mobile';
   import { isEditing } from '../lib/shortcuts';
   import { fuzzyRank } from '../lib/search';
   import LetterSchemeEditor from './LetterSchemeEditor.svelte';
@@ -16,11 +17,12 @@
   const terms = $derived(search.toLowerCase().trim().split(/\s+/).filter(Boolean));
   const matches = (text: string) => terms.every(term => fuzzyRank(text, term) < 3);
   const showUpdate = $derived(matches('time timer update display precision actual none inspection 0.1'));
+  const showInput = $derived(matches('time timer input typing manual entry'));
   const showInspection = $derived(matches('time inspection count up down direction blindfolded bld'));
   const showScheme = $derived(matches('blind training letter letters scheme schemes speffz custom configure configuration alphabet positions colors edges corners stickers'));
   const showOrientation = $derived(matches('blind training solving orientation top front color yellow blue white green red orange'));
   const showBuffers = $derived(matches('blind training hide buffer buffers pieces edge edges corner corners positions colors'));
-  onMount(() => { searchInput.focus({ preventScroll: true }); });
+  onMount(() => { if (!mobileControls.current) searchInput.focus({ preventScroll: true }); });
   function searchShortcut(e: KeyboardEvent) {
     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isEditing(e.target)) return;
     e.preventDefault(); searchInput.focus();
@@ -44,8 +46,8 @@
     <input type="search" bind:this={searchInput} bind:value={search} data-settings-search aria-label="Search settings" aria-keyshortcuts="/" placeholder="Search settings" autocomplete="off" spellcheck={false} />
     <kbd aria-hidden="true">/</kbd>
   </div>
-  {#if !matches('account email sign in sync password') && !showUpdate && !showInspection && !showScheme && !showOrientation && !showBuffers}<p class="no-results" role="status">No settings match “{search}”.</p>{/if}
-  <section aria-labelledby="time-heading" hidden={!showUpdate && !showInspection}>
+  {#if !matches('account email sign in sync password') && !showUpdate && !showInspection && !showInput && !showScheme && !showOrientation && !showBuffers}<p class="no-results" role="status">No settings match “{search}”.</p>{/if}
+  <section aria-labelledby="time-heading" hidden={!showUpdate && !showInspection && !showInput}>
     <h2 id="time-heading">Time</h2>
     {#if showUpdate}<div class="setting-row"><label for="timer-update">Timer update</label>
       <Dropdown id="timer-update" label="Timer update" value={settings.timerUpdate} options={[...timerUpdates]} onchange={value => update({ ...settings, timerUpdate:value as TimerUpdate })} />
@@ -66,6 +68,10 @@
         <label class="toggle-row"><span>Include blindfolded events</span><input type="checkbox" role="switch" checked={settings.blindInspection} onchange={e => update({ ...settings, blindInspection:e.currentTarget.checked })} /></label>
       </div>{/if}
     {/if}
+    {#if showInput}<div class="setting-row"><label for="timer-input">Timer input</label>
+      <Dropdown id="timer-input" label="Timer input" value={settings.timerInput} options={[{ value:'timer', label:'Timer' }, { value:'typing', label:'Typing' }]}
+        onchange={value => update({ ...settings, timerInput:value === 'typing' ? 'typing' : 'timer' })} />
+    </div>{/if}
   </section>
   <section aria-labelledby="blind-settings-heading" hidden={!showScheme && !showOrientation && !showBuffers}>
   <h2 id="blind-settings-heading">Blind Training</h2>
@@ -124,7 +130,7 @@
   .direction-picker span { display:grid; place-items:center; min-height:44px; padding-inline:10px; border-radius:99px; color:var(--muted); }
   .direction-picker input:checked + span { background:var(--accent); color:var(--surface); }
   .direction-picker input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
-  @media (max-width:767px) { .settings-page { padding-top:68px; } }
+  @media (max-width:767px) { .settings-page { padding-top:20px; } }
   .nested { border-left:2px solid var(--line); padding:6px 0 0 16px; margin:4px 0 0 4px; font-size:14px; }
   .nested .toggle-row { font-size:14px; }
   #time-heading ~ .toggle-row,.nested .toggle-row { margin-top:8px; }

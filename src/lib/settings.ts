@@ -6,8 +6,9 @@ export const timerUpdates = [
   { value: '0.1', label: '0.1' }, { value: 'actual', label: 'Actual' },
 ] as const;
 export type TimerUpdate = typeof timerUpdates[number]['value'];
-export type Settings = BufferSettings & { version: 1; inspection: boolean; inspectionDirection: 'up' | 'down'; blindInspection: boolean; timerUpdate: TimerUpdate; top: Color; front: Color; mode: Mode; letterScheme: 'speffz' | 'custom'; customScheme: LetterScheme | null };
-export const defaults: Settings = { version: 1, inspection: false, inspectionDirection: 'down', blindInspection: false, timerUpdate: 'actual', top: 'yellow', front: 'blue', mode: 'edges', letterScheme: 'speffz', customScheme: null, hideBuffers: false, edgeBuffer: 'UF', cornerBuffer: 'UFR' };
+export type TimerInput = 'timer' | 'typing';
+export type Settings = BufferSettings & { version: 1; timerInput: TimerInput; inspection: boolean; inspectionDirection: 'up' | 'down'; blindInspection: boolean; timerUpdate: TimerUpdate; top: Color; front: Color; mode: Mode; letterScheme: 'speffz' | 'custom'; customScheme: LetterScheme | null };
+export const defaults: Settings = { version: 1, timerInput: 'timer', inspection: false, inspectionDirection: 'down', blindInspection: false, timerUpdate: 'actual', top: 'yellow', front: 'blue', mode: 'edges', letterScheme: 'speffz', customScheme: null, hideBuffers: false, edgeBuffer: 'UF', cornerBuffer: 'UFR' };
 const key = 'scramblr.settings';
 export function readSettings(): Settings {
   try {
@@ -17,6 +18,7 @@ export function readSettings(): Settings {
 export function normalizeSettings(s: Partial<Settings> | null): Settings {
     if (!s || s.version !== 1 || !s.top || !s.front || !colors.includes(s.top) || !colors.includes(s.front) || s.top === s.front || opposite[s.top as Color] === s.front) return { ...defaults };
     return {
+      timerInput: s.timerInput === 'typing' ? 'typing' : 'timer',
       inspection: s.inspection === true, inspectionDirection: s.inspectionDirection === 'up' ? 'up' : 'down',
       blindInspection: s.blindInspection === true, timerUpdate: timerUpdates.find(option => option.value === s.timerUpdate)?.value ?? 'actual',
       letterScheme: s.letterScheme === 'custom' && isLetterScheme(s.customScheme) ? 'custom' : 'speffz', customScheme: isLetterScheme(s.customScheme) ? s.customScheme : null, hideBuffers: s.hideBuffers === true, edgeBuffer: bufferOptions('edges').some(o => o.value === s.edgeBuffer) ? s.edgeBuffer! : defaults.edgeBuffer, cornerBuffer: bufferOptions('corners').some(o => o.value === s.cornerBuffer) ? s.cornerBuffer! : defaults.cornerBuffer, version: 1, top: s.top, front: s.front, mode: ['edges','corners','mixed'].includes(s.mode ?? '') && s.mode ? s.mode : 'edges' };

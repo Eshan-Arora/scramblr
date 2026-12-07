@@ -18,7 +18,7 @@
 
 - In Positions, all target faces use short dashes at 30% opacity for the three edges meeting at the rear-left-bottom corner. Apply the same treatment to overlapping target-face borders; keep the other nine cube edges solid.
 
-- Settings opens with its search field focused. `/` focuses search while on Settings unless another text field is being edited. Search filters Time and Blind Training settings. Inspection is optional and defaults off for blindfolded events. A tap starts inspection, then the normal 300 ms hold and release starts the solve. Timer update affects the live display only.
+- Settings autofocuses search only on desktop. Mobile Settings has a sticky navigation header. Dropdowns scroll their option list without moving the surrounding page. `/` focuses search while on Settings unless another text field is being edited. Search filters Time and Blind Training settings. Inspection is optional and defaults off for blindfolded events. A tap starts inspection, then the normal 300 ms hold and release starts the solve. Timer update affects the live display only.
 
 - Account data uses Dexie locally and a same-origin Worker with D1. Run the local D1 migrations, build the app, then run the local Worker to exercise auth and sync together. Configure APP_ORIGIN, EMAIL_FROM (an address on a domain verified for Cloudflare Email Sending), and the BETTER_AUTH_SECRET Worker secret. Production sends through the EMAIL binding on Workers Paid. For local development, use a gitignored .dev.vars and set LOCAL_MAILBOX=1 with a localhost APP_ORIGIN to deliver to the local test mailbox.
 - For UI hot reload, run the Worker on its default local port alongside Vite. Set APP_ORIGIN to the Vite origin. Vite proxies /api to the local Worker.

@@ -14,7 +14,14 @@
   let input = $state<HTMLInputElement>();
   let list: HTMLDivElement;
   const results = $derived(fuzzySearch(options, mobileControls.current ? '' : normalize(query), textOf));
-  function reveal() { document.getElementById(id + '-' + index)?.scrollIntoView({ block: 'nearest' }); }
+  function reveal() {
+    const option = list.children[index];
+    if (!option) return;
+    const bounds = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+  }
   onMount(() => {
     query = mobileControls.current ? '' : initialQuery;
     index = query ? 0 : Math.max(0, options.findIndex(option => keyOf(option) === selected));
