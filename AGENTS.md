@@ -19,3 +19,6 @@
 - In Positions, all target faces use short dashes at 30% opacity for the three edges meeting at the rear-left-bottom corner. Apply the same treatment to overlapping target-face borders; keep the other nine cube edges solid.
 
 - Settings opens with its search field focused. `/` focuses search while on Settings unless another text field is being edited. Search filters Time and Blind Training settings. Inspection is optional and defaults off for blindfolded events. A tap starts inspection, then the normal 300 ms hold and release starts the solve. Timer update affects the live display only.
+
+- Account data uses Dexie locally and a same-origin Worker with D1. Run the local D1 migrations, build the app, then run the local Worker to exercise auth and sync together. Configure APP_ORIGIN, BETTER_AUTH_SECRET, EMAIL_FROM (a verified email address), and either BREVO_API_KEY or RESEND_API_KEY through Worker bindings or a gitignored .dev.vars locally. The zero database ID in wrangler.jsonc is a local placeholder. Supply the actual personal D1 ID before deployment.
+- For UI hot reload, run the Worker on its default local port alongside Vite. Set APP_ORIGIN to the Vite origin. Vite proxies /api to the local Worker.

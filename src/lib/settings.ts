@@ -11,13 +11,15 @@ export const defaults: Settings = { version: 1, inspection: false, inspectionDir
 const key = 'scramblr.settings';
 export function readSettings(): Settings {
   try {
-    const s = JSON.parse(localStorage.getItem(key) || 'null');
-    if (!s || s.version !== 1 || !colors.includes(s.top) || !colors.includes(s.front) || s.top === s.front || opposite[s.top as Color] === s.front) return { ...defaults };
+    return normalizeSettings(JSON.parse(localStorage.getItem(key) || 'null'));
+  } catch { return { ...defaults }; }
+}
+export function normalizeSettings(s: Partial<Settings> | null): Settings {
+    if (!s || s.version !== 1 || !s.top || !s.front || !colors.includes(s.top) || !colors.includes(s.front) || s.top === s.front || opposite[s.top as Color] === s.front) return { ...defaults };
     return {
       inspection: s.inspection === true, inspectionDirection: s.inspectionDirection === 'up' ? 'up' : 'down',
       blindInspection: s.blindInspection === true, timerUpdate: timerUpdates.find(option => option.value === s.timerUpdate)?.value ?? 'actual',
-      letterScheme: s.letterScheme === 'custom' && isLetterScheme(s.customScheme) ? 'custom' : 'speffz', customScheme: isLetterScheme(s.customScheme) ? s.customScheme : null, hideBuffers: s.hideBuffers === true, edgeBuffer: bufferOptions('edges').some(o => o.value === s.edgeBuffer) ? s.edgeBuffer : defaults.edgeBuffer, cornerBuffer: bufferOptions('corners').some(o => o.value === s.cornerBuffer) ? s.cornerBuffer : defaults.cornerBuffer, version: 1, top: s.top, front: s.front, mode: ['edges','corners','mixed'].includes(s.mode) ? s.mode : 'edges' };
-  } catch { return { ...defaults }; }
+      letterScheme: s.letterScheme === 'custom' && isLetterScheme(s.customScheme) ? 'custom' : 'speffz', customScheme: isLetterScheme(s.customScheme) ? s.customScheme : null, hideBuffers: s.hideBuffers === true, edgeBuffer: bufferOptions('edges').some(o => o.value === s.edgeBuffer) ? s.edgeBuffer! : defaults.edgeBuffer, cornerBuffer: bufferOptions('corners').some(o => o.value === s.cornerBuffer) ? s.cornerBuffer! : defaults.cornerBuffer, version: 1, top: s.top, front: s.front, mode: ['edges','corners','mixed'].includes(s.mode ?? '') && s.mode ? s.mode : 'edges' };
 }
 export function saveSettings(settings: Settings): boolean {
   try { localStorage.setItem(key, JSON.stringify(settings)); return true; } catch { return false; }

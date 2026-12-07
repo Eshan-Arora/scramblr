@@ -1,13 +1,17 @@
 <script lang="ts">
   import { onMount, tick, type Component } from 'svelte';
   import { Dialog } from 'bits-ui';
+  import Account from './components/Account.svelte';
+  import { account, initialize, dismissBanner } from './lib/account.svelte';
+  import { liveQuery } from 'dexie';
+  import { change, guest, preferences, write } from './lib/storage';
   import Navigation from './components/Navigation.svelte';
   import QuickSwitcher from './components/QuickSwitcher.svelte';
   import { pages, type Page } from './lib/navigation';
   import Scramble from './components/Scramble.svelte';
   import Timer from './components/Timer.svelte';
   import SettingsPage from './components/Settings.svelte';
-  import { defaults, readSettings, saveSettings, type Settings } from './lib/settings';
+  import { defaults, type Settings } from './lib/settings';
   import { command } from './lib/shortcuts';
   function currentPage(): Page {
     const id = location.hash.slice(1);
@@ -36,10 +40,24 @@
   let mobile = $state(false);
   let modifier = $state('Ctrl+');
   let settings = $state<Settings>({ ...defaults });
+  let settingsOwner = $state('');
   let storageFailed = $state(false);
   let Trainer = $state<Component<{ settings: Settings; update: (s: Settings) => void; blocked: boolean; exercise: 'positions' | 'colors' }> | null>(null);
   let loadFailed = $state(false);
-  function update(s: Settings) { settings = s; storageFailed = !saveSettings(s); }
+  function update(s: Settings) {
+    const fields: Partial<Settings> = Object.fromEntries(Object.entries(s).filter(([key,value])=>
+      JSON.stringify(value)!==JSON.stringify(settings[key as keyof Settings])));
+    if ('top' in fields || 'front' in fields) Object.assign(fields,{top:s.top,front:s.front});
+    if ('letterScheme' in fields || 'customScheme' in fields) Object.assign(fields,{letterScheme:s.letterScheme,customScheme:s.customScheme});
+    settings=s;
+    void write(account.owner,change('settings','preferences','create',s),change('settings','preferences','edit',fields)).catch(()=>storageFailed=true);
+  }
+  $effect(()=>{
+    const owner=account.owner;
+    if(!account.ready)return;
+    const sub=liveQuery(()=>preferences(owner)).subscribe(s=>{settings=s;settingsOwner=owner;});
+    return ()=>sub.unsubscribe();
+  });
   function navigate(next: Page, keyboard = false) { if (next === 'time') timeMenu = keyboard;
     else if (keyboard && page === 'time') sidebar = true;
     setPage(next);
@@ -48,6 +66,7 @@
   async function loadTrainer() { try { loadFailed = false; Trainer = (await import('./components/Trainer.svelte')).default; } catch { loadFailed = true; } }
   $effect(() => { if ((page === 'positions' || page === 'colors') && !Trainer && !loadFailed) void loadTrainer(); });
   function keydown(e: KeyboardEvent) {
+    if(account.dialog)return;
     if (e.key === 'Escape' && page === 'settings' && !switcher && !(mobile && sidebar)
       && !e.defaultPrevented && !e.isComposing && !e.repeat
       && !(e.target instanceof Element && e.target.closest('[role="dialog"],dialog,[data-popover-content]'))) {
@@ -64,7 +83,10 @@
     else if (!switcher) navigate('settings');
   }
   onMount(() => {
-    settings = readSettings(); modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+    void initialize().catch(()=>account.error='Couldn’t open saved data on this device. Reload to try again.');
+    const params=new URLSearchParams(location.search);
+    account.dialog=params.has('token')||params.has('error');
+    modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
     const media = matchMedia('(max-width: 767px)');
     const resize = () => { mobile = media.matches; sidebar = !mobile; };
     const route = () => setPage(currentPage());
@@ -91,19 +113,25 @@
 {/if}
 <main bind:this={main} tabindex="-1" class:with-sidebar={page !== 'time' && sidebar && !mobile}>
   <div hidden={page !== 'scramble'}><Scramble active={page === 'scramble' && !(mobile && sidebar) && !switcher} /></div>
-  {#if page === 'time'}
-    <Timer {settings} active={!switcher} menuOpen={timeMenu} {toggleSidebar} {modifier}>
+  {#if page === 'time' && account.ready}
+    {#key account.owner}<Timer {settings} active={!switcher && !account.dialog} menuOpen={timeMenu} {toggleSidebar} {modifier}>
       {#snippet navigation()}<Navigation embedded current={page} {navigate} {modifier} leave={focusPage} />{/snippet}
-    </Timer>
+    </Timer>{/key}
   {/if}
-  {#if page === 'settings'}<SettingsPage {settings} {update} />{/if}
+  {#if page === 'settings' && account.ready && settingsOwner===account.owner}<SettingsPage {settings} {update} />{/if}
   {#if (page === 'positions' || page === 'colors')}
-    {#if Trainer}<Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} blocked={(mobile && sidebar) || switcher} />{:else}<div class="loading" role="status">{#if loadFailed}<button class="quiet" onclick={loadTrainer}>Retry loading trainer</button>{:else}Loading cube…{/if}</div>{/if}
+    {#if Trainer}<Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} blocked={(mobile && sidebar) || switcher || account.dialog} />{:else}<div class="loading" role="status">{#if loadFailed}<button class="quiet" onclick={loadTrainer}>Retry loading trainer</button>{:else}Loading cube…{/if}</div>{/if}
   {/if}
   {#if storageFailed}<p class="storage-error" role="status">Settings work for this visit, but couldn’t be saved.</p>{/if}
 </main>
+ {#if account.error}<p role="alert">{account.error}</p>{/if}
+ {#if page==='time' && account.owner===guest && account.guestSolve && !account.dismissed}
+ <div class="account-banner"><span>Solves are saved on this device. Sign in to back them up and sync across devices.</span><button onclick={()=>account.dialog=true}>Sign in</button><button aria-label="Dismiss sign-in reminder" onclick={dismissBanner}>×</button></div>
+ {/if}
+ {#if account.dialog}<Account />{/if}
 {#if switcher}<QuickSwitcher {navigate} close={closeSwitcher} />{/if}
 <style>
+  .account-banner{position:fixed;bottom:12px;right:12px;max-width:min(460px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px;z-index:2}.account-banner button{background:transparent;color:var(--accent);border:0;white-space:nowrap;min-height:40px}
   aside { position:fixed; inset:0 auto 0 0; width:var(--sidebar-width); background:var(--surface); border-right:1px solid var(--line); }
   main { min-width:0; min-height:100svh; } main.with-sidebar { margin-left:var(--sidebar-width); }
   .loading { padding:30svh 24px; text-align:center; color:var(--muted); }

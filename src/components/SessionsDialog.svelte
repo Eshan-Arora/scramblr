@@ -44,11 +44,7 @@
   function closeEvents() { eventOpen = false; eventTrigger?.focus(); }
   let cursor = $state(0);
   const collator = new Intl.Collator(undefined, { numeric:true, sensitivity:'base' });
-  const counts = $derived.by(() => {
-    const result = new Map<string,number>();
-    for (const solve of sessions.solves) result.set(solve.sessionId, (result.get(solve.sessionId) ?? 0) + 1);
-    return result;
-  });
+  const counts = $derived(sessions.counts);
   const rows = $derived.by(() => {
     const sorted = sessions.rows.map(session => ({
       session, event:timerEvents.find(e => e.id === session.eventId)!, count:counts.get(session.id) ?? 0
