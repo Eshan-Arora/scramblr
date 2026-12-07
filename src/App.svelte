@@ -40,6 +40,7 @@
     if (next === 'settings' && page !== 'settings') settingsReturnPage = page;
     page = next;
   }
+  let promptSignIn = $state(false);
   let sidebar = $state(false);
   let timeMenu = $state(false);
   let switcher = $state(false);
@@ -139,10 +140,20 @@
  {#if page==='time' && account.owner===guest && account.guestSolve && !account.dismissed}
  <div class="account-banner"><span>Solves are saved on this device. Sign in to back them up and sync across devices.</span><button onclick={()=>account.dialog=true}>Sign in</button><button aria-label="Dismiss sign-in reminder" onclick={dismissBanner}>×</button></div>
  {/if}
- {#if account.dialog}<Account />{/if}
+ {#if account.owner !== guest && account.needsSignIn && !account.expiryDismissed}
+   <div class="expiry-banner">
+     <span role="alert"><strong>Your sign-in expired.</strong> Sign in again to sync.</span>
+     <button onclick={() => { promptSignIn = true; account.dialog = true; }}>Sign in again</button>
+     <button aria-label="Dismiss sign-in warning" onclick={() => account.expiryDismissed = true}>×</button>
+   </div>
+ {/if}
+ {#if account.dialog}<Account {promptSignIn} onclose={() => promptSignIn = false} />{/if}
 {#if switcher}<QuickSwitcher {navigate} close={closeSwitcher} />{/if}
 <style>
   .account-banner{position:fixed;bottom:12px;right:12px;max-width:min(460px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px;z-index:2}.account-banner button{background:transparent;color:var(--accent);border:0;white-space:nowrap;min-height:40px}
+  .expiry-banner { position:fixed; z-index:3; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); display:flex; gap:12px; align-items:center; padding:8px 12px 8px 16px; border-radius:8px; background:#922d30; color:white; box-shadow:0 3px 15px #0003; font-size:15px; }
+  .expiry-banner button { flex:none; min-height:44px; padding:4px; color:inherit; border:none; background:transparent; text-decoration:underline; font:inherit; }
+  .expiry-banner button:last-child { width:36px; font-size:22px; text-decoration:none; }
   aside { position:fixed; inset:0 auto 0 0; width:var(--sidebar-width); background:var(--surface); border-right:1px solid var(--line); }
   main { min-width:0; min-height:100svh; } main.with-sidebar { margin-left:var(--sidebar-width); }
   .storage-error { padding:12px 24px; font-size:13px; color:var(--error); }

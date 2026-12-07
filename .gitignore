@@ -4,3 +4,4 @@ dist/
 *.swp
 .wrangler/
 .dev.vars
+test-results/

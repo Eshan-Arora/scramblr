@@ -22,7 +22,8 @@ function auth(env: Env) {
       sendVerificationEmail: ({ user, url }) => send(user.email, url, 'verify'),
     },
     plugins: [magicLink({ sendMagicLink: ({ email, url }) => send(email, url, 'link') })],
-    session: { expiresIn: 60 * 60 * 24 * 90, updateAge: 60 * 60 * 24 },
+    // Better Auth requires a finite expiry. Renew long-lived sessions on active devices.
+    session: { expiresIn: 400 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     rateLimit: { enabled: true, storage: 'database' },
   });
 }
@@ -73,22 +74,27 @@ export default {
     const api = auth(env);
     if (url.pathname.startsWith('/api/auth/')) return api.handler(req);
     if (url.pathname !== '/api/sync') return json({}, 404);
-    const session = await api.api.getSession({ headers: req.headers });
-    if (!session?.user.emailVerified) return json({}, 401);
+    const { headers, response: session } = await api.api.getSession({ headers: req.headers, returnHeaders: true });
+    function syncResponse(data: unknown, status = 200) {
+      const result = json(data, status);
+      for (const cookie of headers.getSetCookie()) result.headers.append('Set-Cookie', cookie);
+      return result;
+    }
+    if (!session?.user.emailVerified) return syncResponse({}, 401);
     const owner = session.user.id;
-    if (req.headers.get('X-Scramblr-Owner') !== owner) return json({}, 403);
+    if (req.headers.get('X-Scramblr-Owner') !== owner) return syncResponse({}, 409);
     if (req.method === 'POST') {
-      if (req.headers.get('Origin') !== env.APP_ORIGIN) return json({}, 403);
+      if (req.headers.get('Origin') !== env.APP_ORIGIN) return syncResponse({}, 403);
       const body = await req.text();
-      if (body.length > 1024 * 1024) return json({}, 413);
+      if (body.length > 1024 * 1024) return syncResponse({}, 413);
       let changes;
       try {
         changes = JSON.parse(body);
       } catch {
-        return json({}, 400);
+        return syncResponse({}, 400);
       }
       if (!Array.isArray(changes) || !changes.length || changes.length > 256 || !changes.every(valid))
-        return json({}, 400);
+        return syncResponse({}, 400);
       await env.DB.prepare(
         `INSERT OR IGNORE INTO receipts(owner,op,kind,entity,action,payload)
       SELECT ?,json_extract(value,'$.op'),json_extract(value,'$.kind'),json_extract(value,'$.entity'),
@@ -96,14 +102,14 @@ export default {
       )
         .bind(owner, JSON.stringify(changes))
         .run();
-      return json({ ok: true });
+      return syncResponse({ ok: true });
     }
-    if (req.method !== 'GET') return json({}, 405);
+    if (req.method !== 'GET') return syncResponse({}, 405);
     let cursor;
     try {
       cursor = JSON.parse(url.searchParams.get('after') || '[0,"",""]');
     } catch {
-      return json({}, 400);
+      return syncResponse({}, 400);
     }
     if (
       !Array.isArray(cursor) ||
@@ -112,14 +118,14 @@ export default {
       typeof cursor[1] !== 'string' ||
       typeof cursor[2] !== 'string'
     )
-      return json({}, 400);
+      return syncResponse({}, 400);
     const { results } = await env.DB.prepare(
       'SELECT kind,entity,body,deleted,revision FROM records WHERE owner=? AND (revision,kind,entity)>(?,?,?) ORDER BY revision,kind,entity LIMIT 256',
     )
       .bind(owner, ...cursor)
       .all();
     const last = results.at(-1);
-    return json({
+    return syncResponse({
       rows: results,
       cursor: JSON.stringify(last ? [last.revision, last.kind, last.entity] : cursor),
       more: results.length === 256,

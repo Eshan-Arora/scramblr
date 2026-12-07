@@ -44,7 +44,6 @@
     <input type="search" bind:this={searchInput} bind:value={search} data-settings-search aria-label="Search settings" aria-keyshortcuts="/" placeholder="Search settings" autocomplete="off" spellcheck={false} />
     <kbd aria-hidden="true">/</kbd>
   </div>
-  {#if matches('account email sign in sync password')}<section><h2>Account</h2><div class="setting-row"><span>{account.owner===guest?'Saved on this device':account.email}</span><button class="quiet" onclick={()=>account.dialog=true}>{account.owner===guest?'Sign in':'Manage account'}</button></div></section>{/if}
   {#if !matches('account email sign in sync password') && !showUpdate && !showInspection && !showScheme && !showOrientation && !showBuffers}<p class="no-results" role="status">No settings match “{search}”.</p>{/if}
   <section aria-labelledby="time-heading" hidden={!showUpdate && !showInspection}>
     <h2 id="time-heading">Time</h2>
@@ -92,6 +91,7 @@
   {/if}
   </div>
   </section>
+  {#if matches('account email sign in sync password')}<section><h2>Account</h2><div class="setting-row"><span>{account.owner===guest?'Saved on this device':account.email}</span><button class="quiet" onclick={()=>account.dialog=true}>{account.owner===guest?'Sign in':'Manage account'}</button></div></section>{/if}
 </section>
 <style>
   .settings-search { position:relative; margin-bottom:32px; }

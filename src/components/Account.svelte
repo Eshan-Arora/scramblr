@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { account, authRequest, authenticate, signOut, sync } from '../lib/account.svelte';
   import { guest } from '../lib/storage';
+  let { promptSignIn, onclose }: { promptSignIn: boolean; onclose: () => void } = $props();
   type Mode = 'link' | 'password' | 'create' | 'forgot' | 'reset' | 'sent';
   const params = new URLSearchParams(location.search);
   let mode = $state<Mode>(params.has('token') ? 'reset' : 'link');
@@ -30,11 +31,13 @@
   const signedIn = $derived(account.owner !== guest && mode !== 'reset' && !reauth);
   let dialog: HTMLDialogElement;
   onMount(() => {
+    if (promptSignIn && mode !== 'reset') { reauth = true; email = account.email; }
     dialog.showModal();
     if (params.has('error')) error = 'This link has expired or was already used. Request a new one.';
   });
   function close() {
     account.dialog = false;
+    onclose();
     if (params.has('token') || params.has('error'))
       history.replaceState(null, '', location.pathname + location.hash);
   }
@@ -112,17 +115,15 @@
   </header>
   {#if signedIn}
     <p>{account.email}</p>
-    <p role="status">{account.status}</p>
-    <p class="hint">Pending changes stay on this device until you sign back into this account.</p>
-    {#if account.status === 'Sign in again to sync.'}<button
-        class="primary"
-        onclick={() => {
-          reauth = true;
-          email = account.email;
-        }}>Sign in</button
-      >
-    {:else}<button class="primary" onclick={() => void sync()}>Sync now</button>{/if}
-    <button class="link" disabled={busy} onclick={leave}>Sign out</button>
+    <p role="status">{account.needsSignIn ? 'Sign in again to sync.' : account.status}</p>
+    <div class="actions">
+      {#if account.needsSignIn}
+        <button class="primary" onclick={() => { reauth = true; email = account.email; }}>Sign in again</button>
+      {:else}
+        <button class="primary" onclick={() => void sync()}>Sync now</button>
+      {/if}
+      <button class="link sign-out" disabled={busy} onclick={leave}>Sign out</button>
+    </div>
   {:else if mode === 'sent'}
     <p role="status">{notice}</p>
     <p class="hint">{email}</p>
@@ -203,6 +204,8 @@
     padding: 10px 0;
     min-height: 40px;
   }
+  .actions { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+  .sign-out { color:var(--error); padding-inline:8px; }
   form,
   label {
     display: grid;

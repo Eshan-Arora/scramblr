@@ -9,6 +9,8 @@ export const account = $state({
   guestSolve: false,
   dismissed: false,
   downloading: false,
+  needsSignIn: false,
+  expiryDismissed: false,
   status: '',
   error: '',
 });
@@ -110,12 +112,16 @@ export async function sync() {
   try {
     if (navigator.locks) await navigator.locks.request('scramblr-sync-' + owner, transfer);
     else await transfer();
-    if (owner === account.owner) account.status = 'Up to date';
+    if (owner === account.owner) {
+      account.needsSignIn = false;
+      account.expiryDismissed = false;
+      account.status = 'Sync up to date';
+    }
   } catch (error) {
-    if (owner === account.owner)
-      account.status = String(error).match(/401|403/)
-        ? 'Sign in again to sync.'
-        : 'Saved on this device. Sync will retry.';
+    if (owner === account.owner) {
+      if (error instanceof Error && ['401', '409'].includes(error.message)) account.needsSignIn = true;
+      account.status = 'Saved on this device. Sync will retry.';
+    }
     clearTimeout(timer);
     timer = setTimeout(() => void sync(), 30000);
   } finally {
@@ -136,6 +142,9 @@ export async function initialize() {
   liveQuery(readIdentity).subscribe((user) => {
     if (account.owner !== user.owner) {
       account.guestSolve = false;
+      account.needsSignIn = false;
+      account.expiryDismissed = false;
+      account.status = '';
     }
     Object.assign(account, user);
     void sync();
