@@ -4,5 +4,6 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "scramblr", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }]
+  "send_email": [{ "name": "EMAIL" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "scramblr", "database_id": "616d8d2e-0e25-464f-a0f1-d793c879268b", "migrations_dir": "migrations" }]
 }
