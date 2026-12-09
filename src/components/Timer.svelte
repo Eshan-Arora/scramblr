@@ -218,9 +218,10 @@
       }
       return;
     }
+    const timeInput = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-time-input') ? e.target : null;
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ['1', '2', '3'].includes(e.key)) {
       const latest = solves[0];
-      if (active && phase === 'idle' && latest && !e.isComposing && !isEditing(e.target)) {
+      if (active && phase === 'idle' && latest && !e.isComposing && (timeInput || !isEditing(e.target))) {
         e.preventDefault();
         if (!e.repeat) sessions.setPenalty(latest, e.key === '2' ? '+2' : e.key === '3' ? 'DNF' : undefined);
       }
@@ -231,8 +232,10 @@
     }
     if (active && phase === 'running' && !e.repeat) { e.preventDefault(); cancelHold(); stop(); return; }
     if (e.key === 'Escape') { cancelHold(); return; }
-    if (!active || e.repeat || e.metaKey || e.ctrlKey || (e.altKey && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.isComposing || isEditing(e.target) || (e.target instanceof HTMLElement && e.target.closest('nav,summary,[role="dialog"],button:not(.timer)'))) return;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+    const navigateFromField = arrow && timeInput?.value === '' && !e.shiftKey && !e.altKey;
+    if (!active || e.repeat || e.metaKey || e.ctrlKey || (e.altKey && !arrow) || e.isComposing || (isEditing(e.target) && !navigateFromField) || (e.target instanceof HTMLElement && e.target.closest('nav,summary,[role="dialog"],button:not(.timer)'))) return;
+    if (arrow) {
       e.preventDefault();
       if (phase !== 'idle' || held || scrambles.busy) return;
       if (e.key === 'ArrowRight') void scrambles.advance();
