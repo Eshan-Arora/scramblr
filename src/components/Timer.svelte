@@ -35,7 +35,7 @@
     if (!await sessions.removeSolve(deleting)) { deleteFailed = true; return; }
     confirmation.close();
     await tick();
-    document.querySelector('main')?.focus({ preventScroll:true });
+    if (!typing) document.querySelector('main')?.focus({ preventScroll:true });
   }
   const solves = $derived(sessions.solves);
   const total = $derived(sessions.counts.get(sessions.activeId) ?? 0);
@@ -211,14 +211,14 @@
   $effect(() => { if (!active) { cancelHold(); sessionsOpen = false; } });
   function keydown(e: KeyboardEvent) {
     if (sessionsOpen || deleting || e.key === 'Control') return;
+    const timeInput = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-time-input') ? e.target : null;
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === 'KeyZ' || e.key.toLowerCase() === 'z')) {
-      if (active && phase === 'idle' && !held && solves[0] && !isEditing(e.target) && !e.isComposing && !e.defaultPrevented) {
+      if (active && phase === 'idle' && !held && (timeInput || !isEditing(e.target)) && !e.isComposing && !e.defaultPrevented) {
         e.preventDefault();
-        if (!e.repeat) void requestDelete(solves[0]);
+        if (!e.repeat && solves[0]) void requestDelete(solves[0]);
       }
       return;
     }
-    const timeInput = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-time-input') ? e.target : null;
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ['1', '2', '3'].includes(e.key)) {
       const latest = solves[0];
       if (active && phase === 'idle' && latest && !e.isComposing && (timeInput || !isEditing(e.target))) {
