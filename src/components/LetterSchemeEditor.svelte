@@ -26,7 +26,6 @@
 </script>
 <section class="scheme-editor" aria-labelledby="custom-scheme-heading">
   <h3 id="custom-scheme-heading">Custom letter scheme</h3>
-  <p class="description">Start from Speffz and change the stickers you use.</p>
   <div class="piece-tabs" aria-label="Piece type">
     <button type="button" class:selected={kind === 'edges'} aria-pressed={kind === 'edges'} onclick={() => { kind = 'edges'; }}>Edges</button>
     <button type="button" class:selected={kind === 'corners'} aria-pressed={kind === 'corners'} onclick={() => { kind = 'corners'; }}>Corners</button>
@@ -50,15 +49,12 @@
       </div>
     {/each}
   </div>
-  <p class="hint">Faces viewed from outside the cube. Edges and corners have separate letters.</p>
-  <p class="message" class:error role="status">{error || `24 ${kind === 'edges' ? 'edge' : 'corner'} stickers · one letter per sticker`}</p>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="actions"><button type="button" class="reset" onclick={reset}>Reset to Speffz</button><div class="save-actions"><button type="button" class="quiet" onclick={cancel}>Cancel</button><button type="button" class="primary" onclick={submit}>Save custom</button></div></div>
 </section>
 <style>
   .scheme-editor { margin-top:20px; padding:20px 16px; border:1px solid var(--line); border-radius:6px; background:var(--subtle); container-type:inline-size; }
   h3 { margin:0 0 8px; font-size:18px; font-weight:500; }
-  .description,.hint,.message { color:var(--muted); font-size:12px; line-height:1.6; }
-  .description { margin:0 0 20px; font-size:13px; }
   .piece-tabs { display:inline-flex; gap:3px; border:1px solid var(--line); border-radius:5px; background:var(--surface); padding:3px; }
   .piece-tabs button,.face-tabs button { border:0; border-radius:4px; background:transparent; padding:8px 16px; font-size:14px; }
   .piece-tabs button.selected { background:var(--accent-soft); color:var(--accent); }
@@ -69,7 +65,7 @@
   .face-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; }
   .sticker { display:grid; place-items:center; width:100%; min-width:0; min-height:44px; aspect-ratio:1; padding:0; text-align:center; border:1px solid var(--line); border-radius:4px; font:16px var(--font-mono); }
   .blank { background:#edf0eb; border-color:transparent; }.center { background:var(--accent-soft); color:var(--accent); font:12px var(--font); }
-  .message { color:var(--accent); min-height:20px; }.message.error { color:var(--error); }
+  .error { color:var(--error); font-size:12px; line-height:1.6; }
   .actions { display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid var(--line); padding-top:16px; margin-top:16px; }
   .save-actions { display:flex; gap:8px; }.actions button { font-size:13px; }.reset { background:transparent; border:0; padding:8px 0; }.primary { border:1px solid var(--accent); border-radius:5px; padding:10px 16px; color:white; background:var(--accent); }
   @container(max-width:600px) {
