@@ -3,9 +3,9 @@
   import { mobileControls } from '../lib/mobile';
   import { fuzzySearch } from '../lib/search';
   let { options, icon, selected, keyOf, textOf = option => option.label, normalize = value => value,
-    label, initialQuery = '', onchoose, onescape }: {
+    label, initialFocus, initialQuery = '', onchoose, onescape }: {
     options: T[]; icon?: Snippet<[T]>; selected: string; keyOf: (option: T) => string; textOf?: (option: T) => string;
-    normalize?: (value: string) => string; label: string; initialQuery?: string;
+    normalize?: (value: string) => string; label: string; initialFocus?: string; initialQuery?: string;
     onchoose: (option: T) => void; onescape?: () => void;
   } = $props();
   const id = $props.id();
@@ -24,7 +24,7 @@
   }
   onMount(() => {
     query = mobileControls.current ? '' : initialQuery;
-    index = query ? 0 : Math.max(0, options.findIndex(option => keyOf(option) === selected));
+    index = query ? 0 : Math.max(0, options.findIndex(option => keyOf(option) === (initialFocus ?? selected)));
     (mobileControls.current ? list : input)?.focus({ preventScroll: true }); reveal();
   });
   function keydown(e: KeyboardEvent) {

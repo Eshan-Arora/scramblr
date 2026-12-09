@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pieceOrbit } from '../lib/events';
   import type { ExperimentalSVGAnimator } from 'cubing/twisty';
 
   let { eventId, label, scramble }: { eventId: string; label: string; scramble: string } = $props();
@@ -13,7 +14,7 @@
       const [{ eventInfo, puzzles }, { ExperimentalSVGAnimator }] = await Promise.all([
         import('cubing/puzzles'), import('cubing/twisty')
       ]);
-      const event = eventInfo(eventId);
+      const event = eventInfo(pieceOrbit(eventId) ? '333' : eventId);
       if (!event) throw new Error('Unknown event');
       const puzzle = puzzles[event.puzzleID];
       const [model, svg] = await Promise.all([puzzle.kpuzzle(), puzzle.svg()]);

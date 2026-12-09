@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { mobileControls } from '../lib/mobile';
   import EventIcon from './EventIcon.svelte';
-  import SearchList from './SearchList.svelte';
+  import EventList from './EventList.svelte';
   import { timerEvents } from '../lib/events';
   import { fuzzySearch } from '../lib/search';
   import type { Session, Sessions } from '../lib/sessions.svelte';
@@ -177,10 +177,7 @@
 {#snippet pencilIcon()}<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m3 13 10-10 4 4L7 17l-5 1zM11 5l4 4"/></svg>{/snippet}
 {#snippet eventsList(selected: string, pick: (id: string) => void, cancel: () => void)}
   <div class="event-list">
-    <SearchList options={timerEvents} {selected} keyOf={event => event.id} textOf={event => event.search}
-      normalize={query => query.replaceAll('×','x')} label="Search events" onescape={cancel} onchoose={event => pick(event.id)}>
-      {#snippet icon(option)}<EventIcon id={option.id} />{/snippet}
-    </SearchList>
+    <EventList options={timerEvents} {selected} onescape={cancel} onchoose={event => pick(event.id)} />
   </div>
 {/snippet}
 <svelte:window onpointermove={movePointer} onpointerup={drop} onpointercancel={cancelDrag} onblur={cancelDrag} />

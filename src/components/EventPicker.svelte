@@ -1,6 +1,6 @@
 <script lang="ts">
   import EventIcon from './EventIcon.svelte';
-  import SearchList from './SearchList.svelte';
+  import EventList from './EventList.svelte';
   import { events } from '../lib/events';
   import { isEditing } from '../lib/shortcuts';
   let { event, inline = false, options = events, active, disabled = false, open = $bindable(false), select }: {
@@ -24,10 +24,7 @@
   </button>
   {#if open}
     <div class="menu">
-      <SearchList {options} selected={event.id} keyOf={option => option.id} textOf={option => option.search}
-        normalize={query => query.replaceAll('×', 'x')} label="Search events" onchoose={choose} onescape={close}>
-        {#snippet icon(option)}<EventIcon id={option.id} />{/snippet}
-      </SearchList>
+      <EventList {options} selected={event.id} onchoose={choose} onescape={close} />
     </div>
   {/if}
 </div>
