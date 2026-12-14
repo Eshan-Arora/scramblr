@@ -47,7 +47,16 @@
   let sidebar = $state(false);
   let timeMenu = $state(false);
   let switcher = $state(false);
+  let mobile = $state(false);
+  const blocked = $derived((mobile && sidebar) || switcher || account.dialog);
   let main: HTMLElement;
+  function dismissDrawer() {
+    if (mobile) sidebar = false;
+  }
+  function openAccount() {
+    dismissDrawer();
+    account.dialog = true;
+  }
   function focusPage() { (main.querySelector<HTMLElement>('[data-trainer-input], [data-time-input]') ?? main).focus({ preventScroll: true }); }
   async function toggleSidebar() {
     if (page === 'time' && !mobile) {
@@ -57,7 +66,6 @@
     }
     sidebar = !sidebar; await tick(); if (!mobile || !sidebar) focusPage(); }
   async function closeSwitcher() { switcher = false; await tick(); focusPage(); }
-  let mobile = $state(false);
   let modifier = $state('Ctrl+');
   let settings = $state<Settings>({ ...defaults });
   let settingsOwner = $state('');
@@ -80,7 +88,9 @@
     else if (keyboard && page === 'time') sidebar = true;
     setPage(next);
     if (keyboard) tick().then(() => document.querySelector<HTMLElement>('nav [aria-current="page"]')?.focus());
-    window.location.hash = next === 'time' ? '' : next; if (mobile && !keyboard) sidebar = false; }
+    window.location.hash = next === 'time' ? '' : next;
+    if (!keyboard) dismissDrawer();
+  }
   function keydown(e: KeyboardEvent) {
     if(account.dialog)return;
     if (e.key === 'Escape' && page === 'settings' && !switcher && !(mobile && sidebar)
@@ -94,9 +104,15 @@
     const action = command(e);
     if (!action) return;
     e.preventDefault();
-    if (action === 'switcher') { if (switcher) void closeSwitcher(); else switcher = true; }
-    else if (!switcher && action === 'sidebar') void toggleSidebar();
-    else if (!switcher) navigate('settings');
+    if (action === 'switcher') {
+      if (switcher) void closeSwitcher();
+      else {
+        dismissDrawer();
+        switcher = true;
+      }
+    } else if (!switcher && action === 'sidebar') {
+      if (!mobile || !document.querySelector('dialog:modal')) void toggleSidebar();
+    } else if (!switcher) navigate('settings');
   }
   onMount(() => {
     const stopCache = startScrambleCache();
@@ -120,41 +136,49 @@
     {#if page === 'settings'}
       <header class="settings-bar">{@render mobileTrigger()}<strong>scramblr</strong></header>
     {:else}{@render mobileTrigger()}{/if}
-    <Dialog.Portal><Dialog.Overlay class="drawer-overlay" /><Dialog.Content class="drawer" onEscapeKeydown={e => e.preventDefault()}><Dialog.Title class="sr-only">Navigation</Dialog.Title><Dialog.Description class="sr-only">Choose a page</Dialog.Description><Navigation current={page} {navigate} {modifier} leave={focusPage} /><Dialog.Close class="drawer-close" aria-label="Close sidebar">{@render collapseIcon()}</Dialog.Close></Dialog.Content></Dialog.Portal>
+    <Dialog.Portal>
+      <Dialog.Overlay class="drawer-overlay" />
+      <Dialog.Content class="drawer">
+        <Dialog.Title class="sr-only">Navigation</Dialog.Title>
+        <Dialog.Description class="sr-only">Choose a page</Dialog.Description>
+        <Navigation current={page} {navigate} {modifier} {openAccount} leave={dismissDrawer} />
+        <Dialog.Close class="drawer-close" aria-label="Close sidebar">{@render collapseIcon()}</Dialog.Close>
+      </Dialog.Content>
+    </Dialog.Portal>
   </Dialog.Root>
 {:else if page !== 'time'}
   {#if sidebar}
-    <aside><button class="drawer-close" aria-label="Close sidebar" aria-expanded="true" title={`${modifier}B`} onclick={toggleSidebar}>{@render collapseIcon()}</button><Navigation current={page} {navigate} {modifier} leave={focusPage} /></aside>
+    <aside><button class="drawer-close" aria-label="Close sidebar" aria-expanded="true" title={`${modifier}B`} onclick={toggleSidebar}>{@render collapseIcon()}</button><Navigation current={page} {navigate} {modifier} {openAccount} leave={focusPage} /></aside>
   {:else}
     <button class="menu-toggle" aria-label="Open sidebar" aria-expanded="false" title={`${modifier}B`} onclick={toggleSidebar}>{@render menuIcon()}</button>
   {/if}
 {/if}
 <main bind:this={main} tabindex="-1" class:with-sidebar={page !== 'time' && sidebar && !mobile}>
-  <div hidden={page !== 'scramble'}><Scramble active={page === 'scramble' && !(mobile && sidebar) && !switcher} /></div>
+  <div hidden={page !== 'scramble'}><Scramble active={page === 'scramble' && !blocked} /></div>
   {#if page === 'time' && timerData?.owner === account.owner && timerData}
-    {#key account.owner}<Timer {...timerData} {settings} active={!switcher && !account.dialog && !(mobile && sidebar)} menuOpen={!mobile && timeMenu} {toggleSidebar} {modifier}>
-      {#snippet navigation()}<Navigation embedded current={page} {navigate} {modifier} leave={focusPage} />{/snippet}
+    {#key account.owner}<Timer {...timerData} {settings} active={!blocked} menuOpen={!mobile && timeMenu} {toggleSidebar} {modifier}>
+      {#snippet navigation()}<Navigation embedded current={page} {navigate} {modifier} {openAccount} leave={focusPage} />{/snippet}
     </Timer>{/key}
   {/if}
   {#if page === 'settings' && account.ready && settingsOwner===account.owner}<SettingsPage {settings} {update} />{/if}
   {#if (page === 'positions' || page === 'colors')}
-    <Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} blocked={(mobile && sidebar) || switcher || account.dialog} />
+    <Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} {blocked} />
   {/if}
   {#if page === 'letter-pairs' && account.ready && settingsOwner === account.owner}
     {#key account.owner}
-      <LetterPairs owner={account.owner} {settings} editing={editingPairs} blocked={(mobile && sidebar) || switcher || account.dialog} />
+      <LetterPairs owner={account.owner} {settings} editing={editingPairs} {blocked} />
     {/key}
   {/if}
   {#if storageFailed}<p class="storage-error" role="status">Settings work for this visit, but couldn’t be saved.</p>{/if}
 </main>
  {#if account.error}<p role="alert">{account.error}</p>{/if}
  {#if page==='time' && account.owner===guest && account.guestSolve && !account.dismissed}
- <div class="account-banner"><span>Solves are saved on this device. Sign in to back them up and sync across devices.</span><button onclick={()=>account.dialog=true}>Sign in</button><button aria-label="Dismiss sign-in reminder" onclick={dismissBanner}>×</button></div>
+ <div class="account-banner"><span>Solves are saved on this device. Sign in to back them up and sync across devices.</span><button onclick={openAccount}>Sign in</button><button aria-label="Dismiss sign-in reminder" onclick={dismissBanner}>×</button></div>
  {/if}
  {#if account.owner !== guest && account.needsSignIn && !account.expiryDismissed}
    <div class="expiry-banner">
      <span role="alert"><strong>Your sign-in expired.</strong> Sign in again to sync.</span>
-     <button onclick={() => { promptSignIn = true; account.dialog = true; }}>Sign in again</button>
+     <button onclick={() => { promptSignIn = true; openAccount(); }}>Sign in again</button>
      <button aria-label="Dismiss sign-in warning" onclick={() => account.expiryDismissed = true}>×</button>
    </div>
  {/if}

@@ -36,6 +36,7 @@
     if (params.has('error')) error = 'This link has expired or was already used. Request a new one.';
   });
   function close() {
+    dialog.close();
     account.dialog = false;
     onclose();
     if (params.has('token') || params.has('error'))

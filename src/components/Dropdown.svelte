@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Popover } from 'bits-ui';
+  import { command } from '../lib/shortcuts';
   import SearchList from './SearchList.svelte';
   let { value, options, label, id, shortcut, compactMobile = false, open = $bindable(false), onchange, onclose }: {
     value: string; options: { value: string; label: string }[]; label: string; id?: string;
@@ -23,6 +24,7 @@
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content class="app-select-menu" sideOffset={6} align="end" aria-label={label}
+      onkeydown={e => { if (command(e)) open = false; }}
       onOpenAutoFocus={e => e.preventDefault()}>
       <SearchList {options} selected={value} keyOf={option => option.value} {label} {initialQuery}
         onchoose={option => { onchange(option.value); open = false; }} />

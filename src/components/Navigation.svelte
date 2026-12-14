@@ -2,7 +2,10 @@
   import { account } from '../lib/account.svelte';
   import { guest } from '../lib/storage';
   import { pages, type Page } from '../lib/navigation';
-  let { current, navigate, modifier, leave, embedded = false }: { embedded?: boolean; current: Page; navigate: (page: Page, keyboard?: boolean) => void; modifier: string; leave: () => void } = $props();
+  let { current, navigate, modifier, leave, openAccount, embedded = false }: {
+    embedded?: boolean; current: Page; navigate: (page: Page, keyboard?: boolean) => void;
+    modifier: string; leave: () => void; openAccount: () => void;
+  } = $props();
   let nav: HTMLElement;
   function keydown(e: KeyboardEvent) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -21,11 +24,11 @@
     {#if page.id === 'positions'}<span class="section-label">Blind Training</span>{/if}
     <button onkeydown={keydown} class:settings-link={page.id === 'settings'} class:chosen={current === page.id} aria-current={current === page.id ? 'page' : undefined} onclick={() => navigate(page.id)}>{page.label}{#if page.id === 'settings'}<kbd>{modifier},</kbd>{/if}</button>
   {/each}
-  <button onclick={()=>account.dialog=true}>{account.owner===guest?'Sign in':'Account'}</button>
+  <button onclick={openAccount}>{account.owner===guest?'Sign in':'Account'}</button>
 </nav>
 <style>
-  nav { display:flex; flex-direction:column; gap:4px; height:100%; padding:24px 12px; }
-  .embedded { padding:6px 12px 12px; scroll-padding-block:6px; flex:1; min-height:0; overflow:auto; }
+  nav { display:flex; flex-direction:column; gap:4px; height:100%; padding:24px 12px; overflow:auto; }
+  .embedded { padding:6px 12px 12px; scroll-padding-block:6px; flex:1; min-height:0; }
   .wordmark { padding:4px 12px 30px; font-weight:700; font-size:18px; }
   button { text-align:left; padding:12px; border:0; border-radius:5px; background:transparent; display:flex; align-items:center; justify-content:space-between; }
   button:hover { background:var(--subtle); }
