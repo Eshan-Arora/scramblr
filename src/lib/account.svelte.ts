@@ -1,3 +1,4 @@
+import { ImageQuotaError, syncImages } from './pair-images';
 import Dexie, { liveQuery } from 'dexie';
 import { applyPage, claim, db, getMeta, guest, id, migrate, setMeta } from './storage';
 
@@ -107,6 +108,7 @@ export async function sync() {
         if (page.rows.length) await applyPage(owner, page.rows, page.cursor, cursor);
         more = page.more;
       }
+      if (!again) await syncImages(owner, () => owner === account.owner && !again);
     } while (again && owner === account.owner);
   }
   try {
@@ -120,10 +122,12 @@ export async function sync() {
   } catch (error) {
     if (owner === account.owner) {
       if (error instanceof Error && ['401', '409'].includes(error.message)) account.needsSignIn = true;
-      account.status = 'Saved on this device. Sync will retry.';
+      account.status = error instanceof ImageQuotaError
+        ? error.message + ' Images saved on this device.'
+        : 'Saved on this device. Sync will retry.';
     }
     clearTimeout(timer);
-    timer = setTimeout(() => void sync(), 30000);
+    timer = setTimeout(() => void sync(), error instanceof ImageQuotaError ? 3600000 : 30000);
   } finally {
     account.downloading = false;
     running = false;

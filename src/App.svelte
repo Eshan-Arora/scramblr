@@ -12,6 +12,7 @@
   import { startScrambleCache } from './scrambles';
   import { Sessions } from './lib/sessions.svelte';
   import { ScrambleHistory } from './lib/scramble-history.svelte';
+  import LetterPairs from './components/LetterPairs.svelte';
   import Trainer from './components/Trainer.svelte';
   import Timer from './components/Timer.svelte';
   import SettingsPage from './components/Settings.svelte';
@@ -19,9 +20,11 @@
   import { command } from './lib/shortcuts';
   function currentPage(): Page {
     const id = location.hash.slice(1);
+    if (id === 'letter-pairs/edit') return 'letter-pairs';
     if (id === 'blind') return 'positions';
     return pages.find(page => page.id === id)?.id ?? 'time';
   }
+  let editingPairs = $state(location.hash === '#letter-pairs/edit');
   let page = $state<Page>(currentPage());
   // Keep the timer's prepared scramble and history when navigating away.
   let timerData = $state.raw<{ owner: string; sessions: Sessions; scrambles: ScrambleHistory }>();
@@ -103,7 +106,7 @@
     modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
     const media = matchMedia('(max-width: 767px)');
     const resize = () => { mobile = media.matches; sidebar = !mobile; };
-    const route = () => setPage(currentPage());
+    const route = () => { editingPairs = location.hash === '#letter-pairs/edit'; setPage(currentPage()); };
     resize(); route(); media.addEventListener('change', resize); window.addEventListener('hashchange', route);
     return () => { stopCache(); media.removeEventListener('change', resize); window.removeEventListener('hashchange', route); };
   });
@@ -136,6 +139,11 @@
   {#if page === 'settings' && account.ready && settingsOwner===account.owner}<SettingsPage {settings} {update} />{/if}
   {#if (page === 'positions' || page === 'colors')}
     <Trainer {settings} {update} exercise={page === 'colors' ? 'colors' : 'positions'} blocked={(mobile && sidebar) || switcher || account.dialog} />
+  {/if}
+  {#if page === 'letter-pairs' && account.ready && settingsOwner === account.owner}
+    {#key account.owner}
+      <LetterPairs owner={account.owner} {settings} editing={editingPairs} blocked={(mobile && sidebar) || switcher || account.dialog} />
+    {/key}
   {/if}
   {#if storageFailed}<p class="storage-error" role="status">Settings work for this visit, but couldn’t be saved.</p>{/if}
 </main>

@@ -2,8 +2,10 @@ import { betterAuth } from 'better-auth';
 import { magicLink } from 'better-auth/plugins';
 import { sendEmail, type MailConfig } from './email';
 import { defaults, normalizeSettings } from '../src/lib/settings';
+import { pairImages } from './pair-images';
+import { validPairChange } from '../src/lib/letter-pairs';
 import { events } from '../src/lib/events';
-type Env = MailConfig & { DB: D1Database; ASSETS: Fetcher; BETTER_AUTH_SECRET: string };
+type Env = MailConfig & { DB: D1Database; PAIR_IMAGES: R2Bucket; ASSETS: Fetcher; BETTER_AUTH_SECRET: string };
 function auth(env: Env) {
   const send = (to: string, url: string, kind: Parameters<typeof sendEmail>[3]) =>
     sendEmail(env, to, url, kind);
@@ -32,10 +34,11 @@ const json = (data: unknown, status = 200) =>
 const identifier = (v: unknown) => typeof v === 'string' && /^[\w-]{1,128}$/.test(v);
 const event = (v: unknown) => events.some((e) => e.id === v);
 function valid(c: any) {
-  if (!c || !identifier(c.op) || !identifier(c.entity) || !['session', 'solve', 'settings'].includes(c.kind))
+  if (!c || !identifier(c.op) || !identifier(c.entity) || !['session', 'solve', 'settings', 'pair'].includes(c.kind))
     return false;
   const p = c.payload;
   if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+  if (c.kind === 'pair') return validPairChange(c.entity, c.action, p);
   if (c.kind === 'settings') {
     if (c.entity !== 'preferences' || !['create', 'edit'].includes(c.action)) return false;
     const normalized = normalizeSettings({ ...defaults, ...p });
@@ -73,7 +76,8 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     const api = auth(env);
     if (url.pathname.startsWith('/api/auth/')) return api.handler(req);
-    if (url.pathname !== '/api/sync') return json({}, 404);
+    const images = url.pathname === '/api/pair-images' || url.pathname.startsWith('/api/pair-images/');
+    if (!images && url.pathname !== '/api/sync') return json({}, 404);
     const { headers, response: session } = await api.api.getSession({ headers: req.headers, returnHeaders: true });
     function syncResponse(data: unknown, status = 200) {
       const result = json(data, status);
@@ -83,6 +87,11 @@ export default {
     if (!session?.user.emailVerified) return syncResponse({}, 401);
     const owner = session.user.id;
     if (req.headers.get('X-Scramblr-Owner') !== owner) return syncResponse({}, 409);
+    if (images) {
+      const response = await pairImages(req, env, owner);
+      for (const cookie of headers.getSetCookie()) response.headers.append('Set-Cookie', cookie);
+      return response;
+    }
     if (req.method === 'POST') {
       if (req.headers.get('Origin') !== env.APP_ORIGIN) return syncResponse({}, 403);
       const body = await req.text();

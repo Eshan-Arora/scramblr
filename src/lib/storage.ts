@@ -1,9 +1,10 @@
+import type { Pair } from './letter-pairs.ts';
 import Dexie, { type Table } from 'dexie';
 import type { Session, Solve } from './sessions.svelte';
 import { defaults, normalizeSettings, readSettings, type Settings } from './settings.ts';
 
-export type Kind = 'session' | 'solve' | 'settings';
-export type Body = Session | Solve | Settings;
+export type Kind = 'session' | 'solve' | 'settings' | 'pair';
+export type Body = Session | Solve | Settings | Pair;
 export type Change = {
   op: string;
   kind: Kind;
@@ -25,6 +26,8 @@ export const guest = 'guest';
 export const id = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 class Storage extends Dexie {
+  imageQueue!: Table<{ owner: string; pair: string; op: string; remove: boolean }, [string, string]>;
+  images!: Table<{ owner: string; pair: string; blob: Blob; version?: string }, [string, string]>;
   records!: Table<Entry, [string, Kind, string]>;
   queue!: Table<Pending, number>;
   meta!: Table<{ key: string; value: string }, string>;
@@ -35,9 +38,19 @@ class Storage extends Dexie {
       queue: '++seq,[owner+seq],[owner+kind+entity]',
       meta: 'key',
     });
+    this.version(2).stores({ images: '[owner+pair]' });
+    this.version(3).stores({ imageQueue: '[owner+pair]' }).upgrade(async tx => {
+      for (const [owner, pair] of await tx.table('images').toCollection().primaryKeys()) {
+        if (owner !== guest) await tx.table('imageQueue').put({ owner, pair, op: id(), remove: false });
+      }
+    });
   }
 }
 export const db = new Storage();
+export async function imageKeys(owner: string) {
+  const keys = await db.images.where('[owner+pair]').between([owner, ''], [owner, Dexie.maxKey]).primaryKeys();
+  return keys.map(([, pair]) => pair);
+}
 export const getMeta = async (key: string) => (await db.meta.get(key))?.value;
 export const setMeta = (key: string, value: string) => db.meta.put({ key, value });
 export const byKind = (owner: string, kind: Kind) =>
@@ -145,10 +158,18 @@ export async function migrate() {
 // Guest ownership moves atomically. The server assigns conflicting session names
 // and ignores preference initialization if the account already has settings.
 export async function claim(owner: string, email = '', sessionId = '', expectedSignOut?: string) {
-  return db.transaction('rw', db.records, db.meta, db.queue, async () => {
+  return db.transaction('rw', [db.records, db.meta, db.queue, db.images, db.imageQueue], async () => {
     if ((await getMeta('last-sign-out')) !== expectedSignOut) return false;
     const sessions = new Set((await byKind(guest, 'session').primaryKeys()).map((key) => key[2]));
-    for (const kind of ['settings', 'session', 'solve'] as const) {
+    for (const pair of await imageKeys(guest)) {
+      const image = await db.images.get([guest, pair]);
+      if (image && !(await db.images.get([owner, pair])) && !(await db.imageQueue.get([owner, pair]))) {
+        await db.images.put({ ...image, owner });
+        await db.imageQueue.put({ owner, pair, op: id(), remove: false });
+      }
+      await db.images.delete([guest, pair]);
+    }
+    for (const kind of ['settings', 'session', 'solve', 'pair'] as const) {
       for (;;) {
         const rows = await byKind(guest, kind).limit(512).toArray();
         if (!rows.length) break;

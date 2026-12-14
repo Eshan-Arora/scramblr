@@ -9,5 +9,6 @@
   "vars": { "APP_ORIGIN": "https://scramblr.app", "EMAIL_FROM": "accounts@scramblr.app" },
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "send_email": [{ "name": "EMAIL" }],
+  "r2_buckets": [{ "binding": "PAIR_IMAGES", "bucket_name": "scramblr-pair-images" }],
   "d1_databases": [{ "binding": "DB", "database_name": "scramblr", "database_id": "616d8d2e-0e25-464f-a0f1-d793c879268b", "migrations_dir": "migrations" }]
 }
