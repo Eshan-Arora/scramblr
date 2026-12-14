@@ -56,25 +56,26 @@ export type Snapshot = HistoryPage & {
 
 export function snapshot(page: HistoryPage, prior?: Snapshot): Snapshot {
   const { session, solves, revision, total } = page;
-  // The revision changes on edits and removals. For insertions, only a single
-  // new head preserves all previous windows and adds just one of each size.
-  const reusable = prior && prior.session === session && prior.revision === revision &&
-    (total === prior.total || (total === prior.total + 1 && solves[1]?.id === prior.solves[0]?.id));
-  const previous = reusable ? prior.bests : undefined;
   const recent = solves.slice(0, maxWindow);
   const complete = recent.length === total;
-  const averages = rollingAverages(recent.map(solveScore), !!previous || !complete);
-  if (!recent.length || (!complete && !previous)) return { ...page, averages };
+  const averages = rollingAverages(recent.map(solveScore), !complete);
+  if (!recent.length) return { ...page, averages };
 
   let single = recent[0];
-  if (previous) {
+  if (complete) {
+    for (const solve of recent) {
+      if (solveScore(solve) < solveScore(single)) single = solve;
+    }
+  } else {
+    // Only a partial history needs a previous scan. Edits and removals
+    // change the revision. A single new head adds one window of each size.
+    const reusable = prior && prior.session === session && prior.revision === revision &&
+      (total === prior.total || (total === prior.total + 1 && solves[1]?.id === prior.solves[0]?.id));
+    const previous = reusable ? prior.bests : undefined;
+    if (!previous) return { ...page, averages };
     if (solveScore(previous.single) < solveScore(single)) single = previous.single;
     for (const column of averages) {
       column.best = Math.min(column.current, previous.averages.get(column.size) ?? Infinity);
-    }
-  } else {
-    for (const solve of recent) {
-      if (solveScore(solve) < solveScore(single)) single = solve;
     }
   }
   return { ...page, averages, bests: sessionBests(single, averages) };

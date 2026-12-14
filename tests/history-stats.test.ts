@@ -10,6 +10,18 @@ const solve = (at: number, score: number) => ({
   eventId: '333', scramble: 'R', penalty: score === Infinity ? 'DNF' as const : undefined,
 });
 
+test('a complete history determines every best even when the previous page had the same count and revision', () => {
+  const page = (scores: number[]) => ({
+    session: 'test', total: scores.length, solves: scores.map((score, i) => solve(scores.length - i, score)),
+  });
+  const before = snapshot(page([896, 1229, 906, 888, 1191]));
+  const corrected = page([896, 1229, 906, Infinity, 1191]);
+  const after = snapshot(corrected, before);
+  assert.equal(after.bests?.single.timeMs, 8960);
+  assert.equal(after.bests?.averages.get(5), 1109);
+  assert.deepEqual(after, snapshot(corrected));
+});
+
 test('the solve, current ao5 and new best change together when the second DNF drops out', () => {
   const solves = [2897, Infinity, 3418, 3396, Infinity, ...Array(407).fill(3387)]
     .map((score, i) => solve(412 - i, score));
