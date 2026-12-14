@@ -3,7 +3,7 @@ import { account } from './account.svelte';
 import {
   byKind,
   solveCount,
-  history,
+  readHistory,
   getMeta,
   setMeta,
   write,
@@ -12,7 +12,8 @@ import {
   id,
   type Change,
 } from './storage';
-import type { rollingAverages } from './session-stats';
+import { maxWindow, snapshot, type Bests, type Snapshot } from './session-stats';
+import { scanHistory } from './history-stats';
 import { savedEvent, timerEvents } from './events';
 
 export type Session = { id: string; name: string; eventId: string; used: number; position: number };
@@ -26,6 +27,7 @@ export type Solve = {
   at: number;
   penalty?: Penalty;
 };
+
 export class Sessions {
   private placeholder = {
     id: id(),
@@ -35,12 +37,27 @@ export class Sessions {
     position: 0,
   };
   rows = $state<Session[]>([]);
-  solves = $state.raw<Solve[]>([]);
+  private stored = $state.raw<Snapshot>();
+  private pending = $state.raw<Solve[]>([]);
   counts = $state.raw(new Map<string, number>());
-  averages = $state.raw<ReturnType<typeof rollingAverages>>([]);
-  bestTime = $state<Solve>();
   activeId = $state('');
   limit = $state(100);
+  private view = $derived.by(() => {
+    const session = this.activeId;
+    let page = this.stored?.session === session ? this.stored : undefined;
+    // Keep optimistic solves visible until the same live query sees the write.
+    for (const solve of this.pending) {
+      if (solve.sessionId !== session) continue;
+      const solves = [solve, ...(page?.solves ?? [])];
+      const total = (page?.total ?? 0) + 1;
+      page = snapshot({ session, solves, total, revision: page?.revision }, page);
+    }
+    return page;
+  });
+  solves = $derived(this.view?.solves.slice(0, this.limit) ?? []);
+  total = $derived(this.view?.total ?? 0);
+  bests = $derived(account.downloading || this.stored?.session !== this.activeId ? undefined : this.view?.bests);
+  averages = $derived(this.view?.averages ?? []);
   active = $derived(this.rows.find((row) => row.id === this.activeId) ?? this.placeholder);
   event = $derived(timerEvents.find((event) => event.id === this.active.eventId) ?? savedEvent('timer'));
   saveFailed = $state(false);
@@ -81,34 +98,40 @@ export class Sessions {
     $effect(() => {
       const session = this.activeId,
         limit = this.limit;
-      const sub = liveQuery(() => history(this.owner, session).limit(limit).toArray()).subscribe({
-        next: (rows) => (this.solves = rows.map((r) => r.body as Solve)),
+      const sub = liveQuery(() => readHistory(this.owner, session, Math.max(limit, maxWindow))).subscribe({
+        next: (page) => {
+          this.pending = this.pending.filter(s => !page.solves.some(row => row.id === s.id));
+          this.stored = snapshot(page, this.stored);
+        },
         error: () => (this.saveFailed = true),
       });
       return () => sub.unsubscribe();
     });
     $effect(() => {
-      const session = this.activeId;
-      if (account.downloading) return;
+      const page = this.stored;
+      if (!page || page.session !== this.activeId || !page.total || page.bests || account.downloading) return;
+      const owner = this.owner, session = page.session;
       let worker: Worker | undefined;
-      let timeout: ReturnType<typeof setTimeout>;
-      const sub = liveQuery(() => getMeta(this.owner + '.stats.' + session)).subscribe(() => {
+      let cancelled = false;
+      const finish = (bests: Bests) => {
         worker?.terminate();
-        clearTimeout(timeout);
-        timeout = setTimeout(() => {
-          worker = new Worker(new URL('./history-stats.worker.ts', import.meta.url), { type: 'module' });
-          worker.onmessage = ({ data }) => {
-            this.averages = data.averages;
-            this.bestTime = data.best;
-            worker?.terminate();
-          };
-          worker.postMessage({ owner: this.owner, session });
-        }, 100);
-      });
+        if (!cancelled && this.stored === page) this.stored = { ...page, bests };
+      };
+      const fallback = () => {
+        worker?.terminate();
+        if (!cancelled) void scanHistory(owner, session).then(finish).catch(console.error);
+      };
+      try {
+        worker = new Worker(new URL('./history-stats.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }) => data ? finish(data) : fallback();
+        worker.onerror = worker.onmessageerror = fallback;
+        worker.postMessage({ owner, session });
+      } catch {
+        fallback();
+      }
       return () => {
-        clearTimeout(timeout);
+        cancelled = true;
         worker?.terminate();
-        sub.unsubscribe();
       };
     });
   }
@@ -176,6 +199,7 @@ export class Sessions {
   async removeSolve(s: Solve) {
     try {
       await write(this.owner, change('solve', s.id, 'delete'));
+      this.pending = this.pending.filter(row => row.id !== s.id);
       return true;
     } catch {
       this.saveFailed = true;
@@ -195,7 +219,7 @@ export class Sessions {
       penalty,
       at: Date.now(),
     };
-    this.solves = [solve, ...this.solves];
+    this.pending = [...this.pending, solve];
     void write(
       this.owner,
       change('session', solve.sessionId, 'create', this.active),
@@ -204,7 +228,10 @@ export class Sessions {
       .then(() => {
         if (this.owner === guest) account.guestSolve = true;
       })
-      .catch(() => (this.saveFailed = true));
+      .catch(() => {
+        this.pending = this.pending.filter(s => s.id !== solve.id);
+        this.saveFailed = true;
+      });
     return solve.id;
   }
 }

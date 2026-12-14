@@ -62,9 +62,18 @@ export function history(owner: string, session: string) {
     .reverse();
 }
 const countKey = (owner: string, session: string) => owner + '.count.' + session;
+const editKey = (owner: string, session: string) => owner + '.stats.' + session;
 export async function solveCount(owner: string, session: string) {
   const cached = await getMeta(countKey(owner, session));
   return cached === undefined ? history(owner, session).count() : Number(cached);
+}
+export function readHistory(owner: string, session: string, limit: number) {
+  return db.transaction('r', db.records, db.meta, async () => {
+    const rows = await history(owner, session).limit(limit).toArray();
+    const total = rows.length < limit ? rows.length : await solveCount(owner, session);
+    const revision = await getMeta(editKey(owner, session));
+    return { session, total, revision, solves: rows.map(row => row.body as Solve) };
+  });
 }
 // Maintain counts in the same transaction as rows. Downloading a large
 // session in pages must not rescan the whole growing session after each page.
@@ -73,14 +82,23 @@ async function putEntries(rows: Entry[], previous?: (Entry | undefined)[]) {
   const existing = previous ?? (await db.records.bulkGet(rows.map((r) => [r.owner, r.kind, r.entity])));
   const owner = rows[0].owner;
   const deltas = new Map<string, number>();
+  const edited = new Set<string>();
   for (const [i, row] of rows.entries()) {
     if (row.kind !== 'solve') continue;
     const old = existing[i];
-    if (old && !old.deleted) deltas.set(old.sessionId!, (deltas.get(old.sessionId!) ?? 0) - 1);
+    if (old && !old.deleted) {
+      // A sync echo leaves the previous windows intact. Edits and removals
+      // can invalidate any best, even outside the loaded portion of history.
+      if (!row.deleted && old.sessionId === row.sessionId && old.at === row.at &&
+          (old.body as Solve).timeMs === (row.body as Solve).timeMs &&
+          (old.body as Solve).penalty === (row.body as Solve).penalty) continue;
+      edited.add(old.sessionId!);
+      deltas.set(old.sessionId!, (deltas.get(old.sessionId!) ?? 0) - 1);
+    }
     if (!row.deleted) deltas.set(row.sessionId!, (deltas.get(row.sessionId!) ?? 0) + 1);
   }
   for (const [session, delta] of deltas) {
-    await setMeta(owner + '.stats.' + session, id());
+    if (edited.has(session)) await setMeta(editKey(owner, session), id());
     if (delta) await setMeta(countKey(owner, session), String((await solveCount(owner, session)) + delta));
   }
   await db.records.bulkPut(rows);

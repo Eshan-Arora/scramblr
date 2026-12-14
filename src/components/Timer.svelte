@@ -38,12 +38,12 @@
     if (!typing) document.querySelector('main')?.focus({ preventScroll:true });
   }
   const solves = $derived(sessions.solves);
-  const total = $derived(sessions.counts.get(sessions.activeId) ?? 0);
+  const total = $derived(sessions.total);
   const stats = $derived.by(() => {
-    const single = {label:'Solve',current:solves[0]?result(solves[0]):'—',best:sessions.bestTime?result(sessions.bestTime):'—'};
-    const averageTime = (score: number) => score === Infinity ? 'DNF' : format(score * 10);
-    return [single, ...sessions.averages.map(({ size, current, best }) => ({
-      label: 'ao' + size, current: averageTime(current), best: averageTime(best)
+    const single = {label:'Solve',current:solves[0]?result(solves[0]):'—',best:sessions.bests?result(sessions.bests.single):'—'};
+    const averageTime = (score?: number) => score === undefined ? '—' : score === Infinity ? 'DNF' : format(score * 10);
+    return [single, ...sessions.averages.map(({ size, current }) => ({
+      label: 'ao' + size, current: averageTime(current), best: averageTime(sessions.bests?.averages.get(size))
     }))];
   });
   const solveCount = $derived(total + (total === 1 ? ' solve' : ' solves'));
