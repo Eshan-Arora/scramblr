@@ -25,8 +25,10 @@ export async function pairImages(req: Request, env: ImageEnv, owner: string): Pr
   if (url.pathname === '/api/pair-images' && req.method === 'GET') {
     const after = Number(url.searchParams.get('after') ?? 0);
     if (!Number.isSafeInteger(after) || after < 0) return reply(400, 'Invalid cursor');
+    // At most one row per A-Z pair. Send all metadata in one round trip so
+    // a new device can immediately request the card it is displaying.
     const { results } = await db.prepare(
-      'SELECT seq,pair,version,bytes FROM image_changes WHERE owner=? AND seq>? ORDER BY seq LIMIT 100'
+      'SELECT seq,pair,version,bytes FROM image_changes WHERE owner=? AND seq>? ORDER BY seq LIMIT 676'
     ).bind(owner, after).all();
     return Response.json(results, { headers });
   }

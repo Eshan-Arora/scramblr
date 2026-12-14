@@ -18,7 +18,7 @@
     };
   });
 </script>
-{#if url}<img src={url} alt={pair} loading="lazy" />{/if}
+{#if url}<img src={url} alt={pair} />{/if}
 <style>
   img { display:block; width:100%; height:100%; object-fit:contain; min-height:0; border-radius:4px; }
 </style>

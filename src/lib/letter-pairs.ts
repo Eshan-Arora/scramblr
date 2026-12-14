@@ -32,19 +32,20 @@ export function review(level: number, good: boolean, now = Date.now()) {
   return { level, due: now + minutes[level] * 60_000 };
 }
 
+// Keep random tie breaks stable while images arrive and the deck is recomputed.
+export function randomRanks(keys: Iterable<string>) {
+  return new Map([...keys].map(key => [key, Math.random()]));
+}
+
 // Due reviews first, then unseen pairs. If everything is ahead of schedule,
 // keep practice available by taking the nearest review.
-export function nextPair(deck: Map<string, Pair>, previous = '', now = Date.now()) {
-  let earliest = Infinity;
-  const choices: string[] = [];
-  for (const [key, { due }] of deck) {
-    if (key === previous && deck.size > 1) continue;
-    const priority = due || now;
-    if (priority < earliest) {
-      choices.length = 0;
-      earliest = priority;
-    }
-    if (priority === earliest) choices.push(key);
-  }
-  return choices[Math.floor(Math.random() * choices.length)] ?? '';
+export function reviewOrder(deck: Map<string, Pair>, previous: string, ranks: Map<string, number>, now = Date.now()) {
+  return [...deck.keys()]
+    .filter(key => key !== previous || deck.size === 1)
+    .sort((a, b) => (deck.get(a)!.due || now) - (deck.get(b)!.due || now)
+      || (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
+}
+
+export function nextPair(deck: Map<string, Pair>, previous = '', now = Date.now(), ranks = randomRanks(deck.keys())) {
+  return reviewOrder(deck, previous, ranks, now)[0] ?? '';
 }
