@@ -38,7 +38,19 @@ export async function compressImage(file: File) {
 
 type ImageChange = { seq: number; pair: string; version: string; bytes: number };
 const endpoint = '/api/pair-images';
+// A slot stays occupied until the compressed response has been saved locally.
+const maxDownloads = 2;
 export class ImageQuotaError extends Error {}
+
+// Recheck the active view whenever a download slot opens. A card can become
+// visible while the initial sync is already running.
+const priorities = new Map<string, string[]>();
+export function prioritizeImages(owner: string, pairs: string[]) {
+  priorities.set(owner, pairs);
+  return () => {
+    if (priorities.get(owner) === pairs) priorities.delete(owner);
+  };
+}
 
 export async function syncImages(owner: string, active: () => boolean) {
   if (owner === guest || !active()) return;
@@ -70,32 +82,61 @@ export async function syncImages(owner: string, active: () => boolean) {
     });
   }
 
+  // Collect metadata before downloading, so the active pair can be on any page.
   const key = owner + '.imageCursor';
-  let after = Number(await getMeta(key) ?? 0);
+  const start = Number(await getMeta(key) ?? 0);
+  let after = start;
+  const remaining = new Map<string, ImageChange>();
   while (active()) {
     const rows: ImageChange[] = await (await request('?after=' + after)).json();
-    if (!rows.length) return;
-    for (const { seq, pair, version, bytes } of rows) {
-      if (!active()) return;
-      const pk: [string, string] = [owner, pair];
-      const current = await db.images.get(pk);
-      let blob: Blob | undefined;
-      if (bytes && current?.version !== version && !(await db.imageQueue.get(pk))) {
-        const res = await request('/' + pair);
-        // A concurrent replacement can advance the manifest during download.
-        if (res.headers.get('X-Image-Version') !== version) throw new Error('Image changed');
-        blob = await res.blob();
-      }
-      await db.transaction('rw', db.images, db.imageQueue, db.meta, async () => {
-        if (Number(await getMeta(key) ?? 0) !== after) return;
-        if (!(await db.imageQueue.get(pk))) {
-          if (!bytes) await db.images.delete(pk);
-          else if (blob) await db.images.put({ owner, pair, blob, version });
-        }
-        await db.meta.put({ key, value: String(seq) });
-      });
-      after = seq;
+    if (!rows.length) break;
+    for (const row of rows) remaining.set(row.pair, row);
+    after = rows[rows.length - 1].seq;
+    // Older Workers paginate by 100. The current one returns the entire list.
+    if (rows.length !== 100) break;
+  }
+  if (!remaining.size || !active()) return;
+
+  async function download({ pair, version, bytes }: ImageChange) {
+    const pk: [string, string] = [owner, pair];
+    if (await db.imageQueue.get(pk)) return;
+    const current = await db.images.get(pk);
+    if (bytes ? current?.version === version : !current) return;
+    let blob: Blob | undefined;
+    if (bytes) {
+      const res = await request('/' + pair);
+      if (res.headers.get('X-Image-Version') !== version) throw new Error('Image changed');
+      blob = await res.blob();
     }
-    if (rows.length < 100) return;
+    await db.transaction('rw', db.images, db.imageQueue, db.meta, async () => {
+      if (Number(await getMeta(key) ?? 0) !== start || await db.imageQueue.get(pk)) return;
+      if (blob) await db.images.put({ owner, pair, blob, version });
+      else await db.images.delete(pk);
+    });
+  }
+
+  let failed = false;
+  async function drain() {
+    while (!failed && active() && remaining.size) {
+      const pair = priorities.get(owner)?.find(p => remaining.has(p)) ?? remaining.keys().next().value!;
+      const row = remaining.get(pair)!;
+      remaining.delete(pair);
+      try {
+        await download(row);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }
+  const results = await Promise.allSettled(Array.from({ length: Math.min(maxDownloads, remaining.size) }, drain));
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
+
+  // Downloads finish out of sequence. Only checkpoint a complete manifest.
+  // On interruption, the version check above reuses every completed download.
+  if (!remaining.size) {
+    await db.transaction('rw', db.meta, async () => {
+      if (Number(await getMeta(key) ?? 0) === start) await db.meta.put({ key, value: String(after) });
+    });
   }
 }

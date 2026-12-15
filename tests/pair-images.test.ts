@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import 'fake-indexeddb/auto';
 import { db, getMeta } from '../src/lib/storage.ts';
-import { ImageQuotaError, readImage, saveImage, syncImages } from '../src/lib/pair-images.ts';
+import { ImageQuotaError, prioritizeImages, readImage, saveImage, syncImages } from '../src/lib/pair-images.ts';
 
 function database() {
   const sql = new DatabaseSync(':memory:');
@@ -45,6 +45,66 @@ test('daily image budgets permit the last operation and reject the next', () => 
       .run(scope, operation), /image_daily_quota/);
   }
   sql.close();
+});
+
+test('visible pairs jump ahead of the backlog, interrupted sync reuses finished downloads', async t => {
+  const owner = 'phone';
+  const rows = Array.from({ length: 104 }, (_, i) => {
+    const pair = String.fromCharCode(65 + Math.floor(i / 26), 65 + i % 26);
+    return { seq: i + 1, pair, version: pair, bytes: 2 };
+  });
+  const clear = prioritizeImages(owner, ['DZ', 'DY', 'DX']);
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; clear(); });
+  const reads: string[] = [];
+  let active = true;
+  let inFlight = 0, peak = 0;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url), 'https://example.test');
+    if (path.search) {
+      const after = Number(path.searchParams.get('after'));
+      return Response.json(rows.slice(after, after + 100));
+    }
+    const pair = path.pathname.slice(-2);
+    reads.push(pair);
+    peak = Math.max(peak, ++inFlight);
+    if (reads.length === 2) active = false;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    inFlight--;
+    return new Response(pair, { headers: { 'X-Image-Version': pair } });
+  };
+  await syncImages(owner, () => active);
+  assert.equal(peak, 2);
+  assert.deepEqual(reads.slice().sort(), ['DY', 'DZ']);
+  assert.equal(await getMeta(owner + '.imageCursor'), undefined);
+  assert.equal(await (await readImage(owner, 'DZ'))?.text(), 'DZ');
+  active = true;
+  await syncImages(owner, () => active);
+  assert.equal(await getMeta(owner + '.imageCursor'), '104');
+  assert.equal(peak, 2);
+  assert.equal(reads.length, 104);
+  assert.equal(new Set(reads).size, 104);
+});
+
+test('failed downloads do not skip changes or overwrite a newer local photo', async t => {
+  const owner = 'tablet';
+  const original = globalThis.fetch;
+  globalThis.window = new EventTarget() as Window & typeof globalThis;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async url => {
+    if (String(url).includes('?')) return Response.json([
+      { seq: 1, pair: 'AB', version: 'one', bytes: 1 },
+      { seq: 2, pair: 'AC', version: 'two', bytes: 1 },
+    ]);
+    if (String(url).endsWith('AB')) return new Response(null, { status: 503 });
+    await saveImage(owner, 'AC', new Blob(['local']));
+    return new Response('remote', { headers: { 'X-Image-Version': 'two' } });
+  };
+  await assert.rejects(syncImages(owner, () => true), /503/);
+  assert.equal(await getMeta(owner + '.imageCursor'), undefined);
+  assert.equal(await (await readImage(owner, 'AC'))?.text(), 'local');
+  assert.ok(await db.imageQueue.get([owner, 'AC']));
+  await db.imageQueue.delete([owner, 'AC']);
 });
 
 test('quota failures retain edits and a slow upload never clears a newer local change', async t => {

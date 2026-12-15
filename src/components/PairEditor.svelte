@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import type { cornerGrid, Pair } from '../lib/letter-pairs';
   import { wordLimit } from '../lib/letter-pairs';
-  import { compressImage, saveImage } from '../lib/pair-images';
+  import { compressImage, prioritizeImages, saveImage } from '../lib/pair-images';
   import PairImage from './PairImage.svelte';
+  import PairThumbnail from './PairThumbnail.svelte';
 
   let { owner, grid, hide, filter, words, images, save, blocked }: {
     owner: string; grid: ReturnType<typeof cornerGrid>; hide: boolean; filter: (value: boolean) => void;
@@ -12,11 +14,32 @@
 
   let focused = $state('');
   let selected = $state('');
+  let previewOpen = $state(false);
   let error = $state('');
   let uploading = $state(false);
   let file: HTMLInputElement;
   let dialog: HTMLDialogElement;
   let table: HTMLTableElement;
+  const visible = new SvelteSet<string>();
+
+  $effect(() => {
+    const user = owner;
+    const cells = grid.pairs;
+    let clear = () => {};
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const pair = entry.target.getAttribute('data-pair')!;
+        if (entry.isIntersecting) visible.add(pair);
+        else visible.delete(pair);
+      }
+      clear();
+      clear = prioritizeImages(user, [...visible]);
+    });
+    for (const button of table.querySelectorAll('button[data-pair]')) {
+      if (cells.has(button.getAttribute('data-pair')!)) observer.observe(button);
+    }
+    return () => { observer.disconnect(); visible.clear(); clear(); };
+  });
 
   async function update(key: string, input: HTMLInputElement) {
     const word = input.value.trim();
@@ -31,7 +54,10 @@
   }
   function selectImage(key: string) {
     selected = key;
-    if (images.has(key)) dialog.showModal();
+    if (images.has(key)) {
+      previewOpen = true;
+      dialog.showModal();
+    }
     else file.click();
   }
   async function replace(image: File | null) {
@@ -108,9 +134,10 @@
                       autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="off"
                       onfocus={() => focused = pair} onblur={() => focused = ''}
                       onchange={e => update(pair, e.currentTarget)} onkeydown={e => move(e, pair)} />
-                    <button aria-label={(filled ? 'Edit' : 'Add') + ' image for ' + pair}
+                    <button data-pair={pair} aria-label={(filled ? 'Edit' : 'Add') + ' image for ' + pair}
                       onclick={() => selectImage(pair)} disabled={uploading}>
-                      {#if filled}<PairImage {owner} {pair} />
+                      {#if filled}
+                        {#if visible.has(pair)}<PairThumbnail {owner} {pair} />{/if}
                       {:else}<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                         <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
                       </svg>{/if}
@@ -128,8 +155,8 @@
   </div>
   <input hidden type="file" accept="image/*" bind:this={file} aria-label="Choose image"
     onchange={() => { if (file.files?.[0]) void replace(file.files[0]); }} />
-  <dialog bind:this={dialog} aria-label="Edit image">
-    {#if selected && images.has(selected)}
+  <dialog bind:this={dialog} aria-label="Edit image" onclose={() => previewOpen = false}>
+    {#if previewOpen && images.has(selected)}
       <div class="preview"><PairImage {owner} pair={selected} /></div>
       <footer>
         <button class="quiet remove" onclick={() => replace(null)}>Remove</button>
@@ -167,7 +194,6 @@
   .cell button { flex:none; width:44px; height:44px; padding:4px; display:grid; place-items:center; border:0; background:transparent; color:var(--muted); }
   .cell button:focus-visible { outline-offset:-4px; }
   .cell button:hover { background:var(--accent-soft); color:var(--accent); }
-  .cell button :global(img) { width:36px; height:36px; }
   dialog { border:none; border-radius:8px; padding:16px; color:var(--ink); max-width:calc(100vw - 16px); }
   dialog::backdrop { background:#17261b55; }
   .preview { width:min(72vw,420px); max-width:100%; height:50dvh; margin:auto; }
