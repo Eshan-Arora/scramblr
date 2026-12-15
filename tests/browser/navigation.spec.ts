@@ -2,6 +2,24 @@ import { expect, test } from '@playwright/test';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
+test('timer and scramble diagram load without constructable stylesheets on iOS 15', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Safari 15 exposes CSSStyleSheet, but only the browser can create one.
+    Reflect.deleteProperty(CSSStyleSheet.prototype, 'replaceSync');
+    window.CSSStyleSheet = new Proxy(CSSStyleSheet, {
+      construct() { throw new TypeError('Illegal constructor'); },
+    });
+  });
+  for (const viewport of [{ width: 375, height: 667 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const timer = page.getByRole('region', { name: 'Solve timer' });
+    await expect(timer.getByRole('button', { name: /Hold, then release to start/ })).toBeVisible();
+    await expect(timer.getByRole('button', { name: /Copy 3×3 scramble/ })).toBeEnabled();
+    await expect(timer.getByRole('img', { name: '3×3 scramble diagram' }).locator('svg')).toBeVisible();
+  }
+});
+
 test('sign-in accepts the first tap after leaving the mobile drawer', async ({ page }) => {
   await page.goto('/');
   const menu = page.getByRole('button', { name: 'Open sidebar' });

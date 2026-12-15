@@ -8,6 +8,14 @@ export default defineConfig({
   optimizeDeps: { exclude: ['cubing'] },
   worker: { format: 'es' },
   plugins: [svelte(), {
+    name: 'cubing-stylesheet-support',
+    transform(code, id) {
+      // Before Safari 16.4 CSSStyleSheet exists but can't be constructed.
+      // Use cubing's own stub for viewer styles. SVG diagrams don't need them.
+      if (!id.includes('/cubing/dist/lib/cubing/chunks/') || !code.includes('CSSStyleSheetStub')) return;
+      return code.replace('if (globalThis.CSSStyleSheet)', 'if (globalThis.CSSStyleSheet?.prototype.replaceSync)');
+    },
+  }, {
     name: 'offline',
     apply: 'build',
     generateBundle(_options, bundle) {
