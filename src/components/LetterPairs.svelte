@@ -88,10 +88,16 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    if (blocked || editing || !current || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
-    if (e.target instanceof Element && e.target.closest('nav, a, input, [role=dialog], .menu-toggle, .drawer-close')) return;
-    if (e.code === 'Space' && e.target instanceof Element && e.target.closest('.actions')) return;
+    if (blocked || editing || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable], [role=dialog]')) return;
     const key = e.key.toLowerCase();
+    if (key === 'e') {
+      e.preventDefault();
+      if (!e.repeat && !busy) location.hash = 'letter-pairs/edit';
+      return;
+    }
+    if (!current || (e.target instanceof Element && e.target.closest('nav, a, .menu-toggle, .drawer-close'))) return;
+    if (e.code === 'Space' && e.target instanceof Element && e.target.closest('.actions')) return;
     if (e.code === 'Space' || (revealed && ['arrowright', 'arrowleft', 'a', 'g'].includes(key))) {
       e.preventDefault();
       if (e.repeat || busy) return;
@@ -101,13 +107,18 @@
   }
 </script>
 <svelte:window onkeydown={keydown} />
+{#snippet editLink(empty = false)}
+  <a href="#letter-pairs/edit" class="quiet" class:primary={empty} class:empty aria-keyshortcuts="E">
+    Edit letter pairs <kbd aria-hidden="true">E</kbd>
+  </a>
+{/snippet}
 {#if editing}
   <PairEditor {owner} {grid} {hide} {filter} {words} {images} {blocked}
     save={(key, word) => save(key, { ...emptyPair, word })} />
 {:else}
   <section class="practice" aria-label="Letter Pairs">
     {#if current && deck.has(current)}
-      <header><h1>Letter Pairs</h1><a href="#letter-pairs/edit" class="quiet">Edit letter pairs</a></header>
+      <header><h1>Letter Pairs</h1>{@render editLink()}</header>
       <div class="stage">
         <button class="card" aria-label={revealed ? 'Show pair' : 'Reveal answer'}
           onclick={() => { if (!busy) revealed = !revealed; }}>
@@ -134,7 +145,7 @@
         </div>
       </div>
     {:else}
-      <a href="#letter-pairs/edit" class="quiet primary empty">Edit letter pairs</a>
+      {@render editLink(true)}
     {/if}
   </section>
 {/if}
@@ -144,7 +155,7 @@
   .practice { display:flex; flex-direction:column; max-width:850px; height:100dvh; margin:auto; padding:72px 24px max(18px,env(safe-area-inset-bottom)); }
   header { display:flex; align-items:center; justify-content:space-between; }
   h1 { font-size:18px; margin:0; }
-  a { display:grid; place-items:center; color:var(--accent); text-decoration:none; }
+  a { display:flex; align-items:center; gap:8px; color:var(--accent); text-decoration:none; }
   .stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:20px; width:min(100%,620px); margin:auto; padding:16px 0; }
   .card { display:block; width:100%; height:min(48dvh,390px); min-height:100px; overflow:hidden; padding:clamp(14px,4vmin,32px); border-radius:10px; background:var(--surface); border:1px solid var(--line); box-shadow:0 3px 14px #17261b08; user-select:none; -webkit-tap-highlight-color:transparent; }
   .face { display:flex; flex-direction:column; justify-content:center; align-items:center; width:100%; height:100%; gap:12px; }
