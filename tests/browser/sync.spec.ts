@@ -45,9 +45,14 @@ test('two offline devices add solves to the same session and converge after reco
     const b = await phone.newPage();
     await login(b);
     await expect(ledger(b)).toHaveCount(1);
+    await b.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await b.close();
     await Promise.all([laptop.setOffline(true), phone.setOffline(true)]);
+    const reopened = await phone.newPage();
+    await reopened.goto('/');
+    await expect(ledger(reopened)).toHaveCount(1);
     await solve(a, 2);
-    await solve(b, 2);
+    await solve(reopened, 2);
     await laptop.setOffline(false);
     // Wait for the laptop's queued write to reach D1 before reconnecting the phone.
     const owner = (await (await a.request.get('/api/auth/get-session')).json()).user.id;
@@ -56,10 +61,10 @@ test('two offline devices add solves to the same session and converge after reco
       return (await response.json()).rows.filter(row => row.kind === 'solve').length;
     }).toBe(2);
     await phone.setOffline(false);
-    await expect(ledger(b)).toHaveCount(3);
+    await expect(ledger(reopened)).toHaveCount(3);
     await a.reload();
     await expect(ledger(a)).toHaveCount(3);
-    expect(await ledger(a).allTextContents()).toEqual(await ledger(b).allTextContents());
+    expect(await ledger(a).allTextContents()).toEqual(await ledger(reopened).allTextContents());
   } finally {
     await Promise.all([laptop.close(), phone.close()]);
     mailbox.close();

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="green" x2="0" y2="1">
+      <stop stop-color="#215d47"/>
+      <stop offset="1" stop-color="#0b382c"/>
+    </linearGradient>
+    <rect id="tile" x="4" y="4" width="56" height="56" rx="9"/>
+    <g id="row">
+      <use xlink:href="#tile"/>
+      <use xlink:href="#tile" x="64"/>
+      <use xlink:href="#tile" x="128"/>
+    </g>
+    <g id="face">
+      <use xlink:href="#row"/>
+      <use xlink:href="#row" y="64"/>
+      <use xlink:href="#row" y="128"/>
+    </g>
+  </defs>
+  <rect width="512" height="512" fill="url(#green)"/>
+  <g transform="translate(256 256) scale(.866 1)">
+    <use xlink:href="#face" transform="matrix(1 .5 -1 .5 0 -192)" fill="#fffdf1"/>
+    <use xlink:href="#face" transform="matrix(1 .5 0 1 -192 -96)" fill="#9fe8bc"/>
+    <use xlink:href="#face" transform="matrix(1 -.5 0 1 0 0)" fill="#4abf91"/>
+  </g>
+</svg>

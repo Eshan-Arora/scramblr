@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { account, authRequest, authenticate, signOut, sync } from '../lib/account.svelte';
+  import { offline } from '../lib/offline.svelte';
   import { guest } from '../lib/storage';
   let { promptSignIn, onclose }: { promptSignIn: boolean; onclose: () => void } = $props();
   type Mode = 'link' | 'password' | 'create' | 'forgot' | 'reset' | 'sent';
@@ -162,6 +163,7 @@
       >
     {:else}<button class="link" onclick={() => select('link')}>Back to sign in</button>{/if}
   {/if}
+  {#if offline.status}<p class="hint" role="status">{offline.status}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </dialog>
 

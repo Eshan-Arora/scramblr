@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
@@ -18,28 +20,29 @@ export default defineConfig({
   }, {
     name: 'offline',
     apply: 'build',
-    generateBundle(_options, bundle) {
-      const assets = Object.keys(bundle).filter(name => /\.(js|css|woff2)$/.test(name));
-      const entry = assets.find(name => name.startsWith('assets/index-') && name.endsWith('.js')) ?? 'app';
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
-const CACHE = ${JSON.stringify('scramblr-')} + ${JSON.stringify(entry)};
-const FILES = ${JSON.stringify(['/','/index.html', ...assets.map(name => '/' + name)])};
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
-});
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('scramblr-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
-});
-self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
-  if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).catch(() => caches.open(CACHE).then(cache => cache.match('/index.html', { ignoreVary: true }))));
-  } else {
-    event.respondWith(caches.open(CACHE).then(cache => cache.match(event.request, { ignoreVary: true })).then(cached => cached || fetch(event.request)));
-  }
-});
-` });
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const page = bundle['index.html'];
+        const entry = Object.values(bundle).find(file => file.type === 'chunk' && file.isEntry);
+        if (page?.type !== 'asset' || !entry) throw new Error('Missing offline entry point');
+
+        // Include lazy pages and nested solver workers, even before their first use.
+        const assets = Object.keys(bundle).filter(name => name.startsWith('assets/'));
+        const icons = readdirSync('public').filter(name => /^icon.*\.(png|svg)$/.test(name)).sort();
+        const metadata = ['manifest.webmanifest', ...icons];
+        const files = [...assets, ...metadata].sort().map(name => '/' + name);
+        const worker = readFileSync('sw.js', 'utf8');
+        const hash = createHash('sha256').update(worker).update(page.source).update(JSON.stringify(files));
+        for (const name of metadata) hash.update(readFileSync('public/' + name));
+        const cache = 'scramblr-' + hash.digest('hex').slice(0, 16);
+        this.emitFile({ type: 'asset', fileName: 'sw.js', source: [
+          `const CACHE = ${JSON.stringify(cache)};`,
+          `const ENTRY = ${JSON.stringify('/' + entry.fileName)};`,
+          `const FILES = ${JSON.stringify(files)};`,
+          worker,
+        ].join('\n') });
+      },
     },
   }],
   build: {

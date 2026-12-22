@@ -26,6 +26,16 @@ Use Node.js 24. Local development requires no Cloudflare credentials.
 
 For hot reload, set `APP_ORIGIN=http://localhost:5173`, restart the Worker, and run `npm run dev -- --port 5173 --strictPort` in another terminal. Open http://localhost:5173.
 
+## Offline launch
+
+Use the production build with the local Worker for offline testing. The Vite development server skips service worker registration.
+
+1. While online, sign in and install Scramblr. In Safari, use **Add to Home Screen** on iPhone or **Add to Dock** on Mac. A physical phone needs an HTTPS origin.
+2. Launch from the new icon while online. The installed app can have separate storage from the browser. In **Account**, wait for **Sync up to date** and for **Preparing offline access…** to disappear. This first sync includes letter-pair images.
+3. Close the app, disconnect, and launch from the icon again. Try a solve and a 3-Style drill, then reconnect and check that both synced. Sign-in and links to external reference sites require a connection.
+
+The service worker installs a complete build before replacing the previous cache. Close all Scramblr windows and tabs on the same origin to let a pending update activate.
+
 ## Letter pair images
 
 Wrangler emulates the private `PAIR_IMAGES` bucket locally. Apply the D1 migrations before starting the Worker. Guest images stay in IndexedDB. Signing in queues those images for the local Worker. The local bucket and the deployed bucket are independent.
