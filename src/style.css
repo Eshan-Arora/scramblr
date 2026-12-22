@@ -8,6 +8,9 @@ button:disabled { cursor:default; opacity:.5; }
 button,select,input { min-height:44px; }
 input,select { border:1px solid var(--line); border-radius:5px; padding:10px 12px; background:var(--surface); font-size:16px; }
 :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+/* Keep text-entry feedback and deliberate keyboard navigation visible. */
+:where(:root:not([data-keyboard-nav])) :where(button, a, [tabindex]):focus-visible,
+:where(main, dialog):focus-visible { outline:none; }
 .quiet { background:transparent; border:1px solid var(--line); border-radius:5px; padding:10px 16px; font-size:14px; }
 .quiet:hover { background:var(--accent-soft); border-color:var(--accent); }
 .muted { color:var(--muted); }

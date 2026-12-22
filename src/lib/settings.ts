@@ -7,8 +7,8 @@ export const timerUpdates = [
 ] as const;
 export type TimerUpdate = typeof timerUpdates[number]['value'];
 export type TimerInput = 'timer' | 'typing';
-export type Settings = BufferSettings & { version: 1; timerInput: TimerInput; inspection: boolean; inspectionDirection: 'up' | 'down'; blindInspection: boolean; timerUpdate: TimerUpdate; top: Color; front: Color; mode: Mode; letterScheme: 'speffz' | 'custom'; customScheme: LetterScheme | null };
-export const defaults: Settings = { version: 1, timerInput: 'timer', inspection: false, inspectionDirection: 'down', blindInspection: false, timerUpdate: 'actual', top: 'yellow', front: 'blue', mode: 'edges', letterScheme: 'speffz', customScheme: null, hideBuffers: false, edgeBuffer: 'UF', cornerBuffer: 'UFR' };
+export type Settings = BufferSettings & { version: 1; threeStyle: boolean; timerInput: TimerInput; inspection: boolean; inspectionDirection: 'up' | 'down'; blindInspection: boolean; timerUpdate: TimerUpdate; top: Color; front: Color; mode: Mode; letterScheme: 'speffz' | 'custom'; customScheme: LetterScheme | null };
+export const defaults: Settings = { version: 1, threeStyle: false, timerInput: 'timer', inspection: false, inspectionDirection: 'down', blindInspection: false, timerUpdate: 'actual', top: 'yellow', front: 'blue', mode: 'edges', letterScheme: 'speffz', customScheme: null, hideBuffers: false, edgeBuffer: 'UF', cornerBuffer: 'UFR' };
 const key = 'scramblr.settings';
 export function readSettings(): Settings {
   try {
@@ -18,6 +18,7 @@ export function readSettings(): Settings {
 export function normalizeSettings(s: Partial<Settings> | null): Settings {
     if (!s || s.version !== 1 || !s.top || !s.front || !colors.includes(s.top) || !colors.includes(s.front) || s.top === s.front || opposite[s.top as Color] === s.front) return { ...defaults };
     return {
+      threeStyle: s.threeStyle === true,
       timerInput: s.timerInput === 'typing' ? 'typing' : 'timer',
       inspection: s.inspection === true, inspectionDirection: s.inspectionDirection === 'up' ? 'up' : 'down',
       blindInspection: s.blindInspection === true, timerUpdate: timerUpdates.find(option => option.value === s.timerUpdate)?.value ?? 'actual',

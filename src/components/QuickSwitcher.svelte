@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { searchPages, type Page } from '../lib/navigation';
-  let { navigate, close }: { navigate: (page: Page) => void; close: () => void } = $props();
+  import { searchPages, type PageLink, type Page } from '../lib/navigation';
+  let { pages, navigate, close }: { pages: PageLink[]; navigate: (page: Page) => void; close: () => void } = $props();
   let dialog: HTMLDialogElement;
   let input: HTMLInputElement;
   let query = $state('');
   let selected = $state(0);
-  const results = $derived(searchPages(query));
+  const results = $derived(searchPages(query, pages));
   function choose(index = selected) { const result = results[index]; if (result) { navigate(result.id); close(); } }
   function keydown(e: KeyboardEvent) {
     if (e.isComposing) return;

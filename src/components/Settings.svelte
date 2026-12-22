@@ -97,6 +97,12 @@
   {/if}
   </div>
   </section>
+  {#if matches('experimental 3-style 3style three style trainer blind training corner commutators')}
+    <section aria-labelledby="experimental-heading">
+      <h2 id="experimental-heading">Experimental</h2>
+      <label class="toggle-row"><span>3-Style trainer</span><input type="checkbox" role="switch" checked={settings.threeStyle} onchange={e => update({ ...settings, threeStyle: e.currentTarget.checked })} /></label>
+    </section>
+  {/if}
   {#if matches('account email sign in sync password')}<section><h2>Account</h2><div class="setting-row"><span>{account.owner===guest?'Saved on this device':account.email}</span><button class="quiet" onclick={()=>account.dialog=true}>{account.owner===guest?'Sign in':'Manage account'}</button></div></section>{/if}
 </section>
 <style>

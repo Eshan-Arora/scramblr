@@ -4,6 +4,7 @@ import { sendEmail, type MailConfig } from './email';
 import { defaults, normalizeSettings } from '../src/lib/settings';
 import { pairImages } from './pair-images';
 import { validPairChange } from '../src/lib/letter-pairs';
+import { validCommChange } from '../src/lib/comm-card';
 import { events } from '../src/lib/events';
 type Env = MailConfig & { DB: D1Database; PAIR_IMAGES: R2Bucket; ASSETS: Fetcher; BETTER_AUTH_SECRET: string };
 function auth(env: Env) {
@@ -34,11 +35,12 @@ const json = (data: unknown, status = 200) =>
 const identifier = (v: unknown) => typeof v === 'string' && /^[\w-]{1,128}$/.test(v);
 const event = (v: unknown) => events.some((e) => e.id === v);
 function valid(c: any) {
-  if (!c || !identifier(c.op) || !identifier(c.entity) || !['session', 'solve', 'settings', 'pair'].includes(c.kind))
+  if (!c || !identifier(c.op) || !identifier(c.entity) || !['session', 'solve', 'settings', 'pair', 'comm'].includes(c.kind))
     return false;
   const p = c.payload;
   if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
   if (c.kind === 'pair') return validPairChange(c.entity, c.action, p);
+  if (c.kind === 'comm') return validCommChange(c.entity, c.action, p);
   if (c.kind === 'settings') {
     if (c.entity !== 'preferences' || !['create', 'edit'].includes(c.action)) return false;
     const normalized = normalizeSettings({ ...defaults, ...p });

@@ -1,10 +1,11 @@
 import type { Pair } from './letter-pairs.ts';
+import type { CommCard } from './comm-card.ts';
 import Dexie, { type Table } from 'dexie';
 import type { Session, Solve } from './sessions.svelte';
 import { defaults, normalizeSettings, readSettings, type Settings } from './settings.ts';
 
-export type Kind = 'session' | 'solve' | 'settings' | 'pair';
-export type Body = Session | Solve | Settings | Pair;
+export type Kind = 'session' | 'solve' | 'settings' | 'pair' | 'comm';
+export type Body = Session | Solve | Settings | Pair | CommCard;
 export type Change = {
   op: string;
   kind: Kind;
@@ -187,7 +188,7 @@ export async function claim(owner: string, email = '', sessionId = '', expectedS
       }
       await db.images.delete([guest, pair]);
     }
-    for (const kind of ['settings', 'session', 'solve', 'pair'] as const) {
+    for (const kind of ['settings', 'session', 'solve', 'pair', 'comm'] as const) {
       for (;;) {
         const rows = await byKind(guest, kind).limit(512).toArray();
         if (!rows.length) break;

@@ -7,12 +7,13 @@
   import { change, guest, preferences, write } from './lib/storage';
   import Navigation from './components/Navigation.svelte';
   import QuickSwitcher from './components/QuickSwitcher.svelte';
-  import { pages, type Page } from './lib/navigation';
+  import { availablePages, pages, type Page } from './lib/navigation';
   import Scramble from './components/Scramble.svelte';
   import { startScrambleCache } from './scrambles';
   import { Sessions } from './lib/sessions.svelte';
   import { ScrambleHistory } from './lib/scramble-history.svelte';
   import LetterPairs from './components/LetterPairs.svelte';
+  const loadThreeStyle = () => import('./components/ThreeStyle.svelte');
   import Trainer from './components/Trainer.svelte';
   import Timer from './components/Timer.svelte';
   import SettingsPage from './components/Settings.svelte';
@@ -69,6 +70,15 @@
   let modifier = $state('Ctrl+');
   let settings = $state<Settings>({ ...defaults });
   let settingsOwner = $state('');
+  const threeStyle = $derived(account.ready && settingsOwner === account.owner && settings.threeStyle);
+  const visiblePages = $derived(availablePages(threeStyle));
+  $effect(() => {
+    if (page === 'three-style' && account.ready && settingsOwner === account.owner && !threeStyle) {
+      history.replaceState(history.state, '', '#settings');
+      settingsReturnPage = 'time';
+      page = 'settings';
+    }
+  });
   let storageFailed = $state(false);
   function update(s: Settings) {
     const fields: Partial<Settings> = Object.fromEntries(Object.entries(s).filter(([key,value])=>
@@ -87,6 +97,7 @@
   function navigate(next: Page, keyboard = false) { if (next === 'time') timeMenu = keyboard && !mobile;
     else if (keyboard && page === 'time') sidebar = true;
     setPage(next);
+    if (next === 'three-style' && !keyboard) void tick().then(focusPage);
     if (keyboard) tick().then(() => document.querySelector<HTMLElement>('nav [aria-current="page"]')?.focus());
     window.location.hash = next === 'time' ? '' : next;
     if (!keyboard) dismissDrawer();
@@ -97,7 +108,7 @@
       && !e.defaultPrevented && !e.isComposing && !e.repeat
       && !(e.target instanceof Element && e.target.closest('[role="dialog"],dialog,[data-popover-content]'))) {
       e.preventDefault();
-      navigate(settingsReturnPage);
+      navigate(settingsReturnPage === 'three-style' && !threeStyle ? 'time' : settingsReturnPage);
       void tick().then(focusPage);
       return;
     }
@@ -114,6 +125,27 @@
       if (!mobile || !document.querySelector('dialog:modal')) void toggleSidebar();
     } else if (!switcher) navigate('settings');
   }
+  onMount(() => {
+    // Shortcuts and Escape can make the browser draw a keyboard ring on
+    // whatever control a dialog automatically focuses or restores.
+    const root = document.documentElement;
+    const quietFocus = () => root.removeAttribute('data-keyboard-nav');
+    function trackNavigation(e: KeyboardEvent) {
+      if (e.key === 'Tab' || (e.target instanceof Element && e.target.closest('nav, [role=menu], input[type=radio]')
+        && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))) {
+        root.setAttribute('data-keyboard-nav', '');
+      } else if (e.key === 'Escape' || (e.key.length === 1 && e.key !== ' ')) {
+        quietFocus();
+      }
+    }
+    window.addEventListener('keydown', trackNavigation, true);
+    window.addEventListener('pointerdown', quietFocus, true);
+    return () => {
+      window.removeEventListener('keydown', trackNavigation, true);
+      window.removeEventListener('pointerdown', quietFocus, true);
+      quietFocus();
+    };
+  });
   onMount(() => {
     const stopCache = startScrambleCache();
     void initialize().catch(()=>account.error='Couldn’t open saved data on this device. Reload to try again.');
@@ -141,14 +173,14 @@
       <Dialog.Content class="drawer">
         <Dialog.Title class="sr-only">Navigation</Dialog.Title>
         <Dialog.Description class="sr-only">Choose a page</Dialog.Description>
-        <Navigation current={page} {navigate} {modifier} {openAccount} leave={dismissDrawer} />
+        <Navigation pages={visiblePages} current={page} {navigate} {modifier} {openAccount} leave={dismissDrawer} />
         <Dialog.Close class="drawer-close" aria-label="Close sidebar">{@render collapseIcon()}</Dialog.Close>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>
 {:else if page !== 'time'}
   {#if sidebar}
-    <aside><button class="drawer-close" aria-label="Close sidebar" aria-expanded="true" title={`${modifier}B`} onclick={toggleSidebar}>{@render collapseIcon()}</button><Navigation current={page} {navigate} {modifier} {openAccount} leave={focusPage} /></aside>
+    <aside><button class="drawer-close" aria-label="Close sidebar" aria-expanded="true" title={`${modifier}B`} onclick={toggleSidebar}>{@render collapseIcon()}</button><Navigation pages={visiblePages} current={page} {navigate} {modifier} {openAccount} leave={focusPage} /></aside>
   {:else}
     <button class="menu-toggle" aria-label="Open sidebar" aria-expanded="false" title={`${modifier}B`} onclick={toggleSidebar}>{@render menuIcon()}</button>
   {/if}
@@ -157,7 +189,7 @@
   <div hidden={page !== 'scramble'}><Scramble active={page === 'scramble' && !blocked} /></div>
   {#if page === 'time' && timerData?.owner === account.owner && timerData}
     {#key account.owner}<Timer {...timerData} {settings} active={!blocked} menuOpen={!mobile && timeMenu} {toggleSidebar} {modifier}>
-      {#snippet navigation()}<Navigation embedded current={page} {navigate} {modifier} {openAccount} leave={focusPage} />{/snippet}
+      {#snippet navigation()}<Navigation pages={visiblePages} embedded current={page} {navigate} {modifier} {openAccount} leave={focusPage} />{/snippet}
     </Timer>{/key}
   {/if}
   {#if page === 'settings' && account.ready && settingsOwner===account.owner}<SettingsPage {settings} {update} />{/if}
@@ -168,6 +200,15 @@
     {#key account.owner}
       <LetterPairs owner={account.owner} {settings} editing={editingPairs} {blocked} />
     {/key}
+  {/if}
+  {#if page === 'three-style' && threeStyle}
+    {#await loadThreeStyle() then { default: ThreeStyle }}
+      {#key account.owner}
+        <ThreeStyle owner={account.owner} {settings} {blocked} />
+      {/key}
+    {:catch}
+      <p role="alert">Couldn’t load 3-Style. Reload to try again.</p>
+    {/await}
   {/if}
   {#if storageFailed}<p class="storage-error" role="status">Settings work for this visit, but couldn’t be saved.</p>{/if}
 </main>
@@ -183,7 +224,7 @@
    </div>
  {/if}
  {#if account.dialog}<Account {promptSignIn} onclose={() => promptSignIn = false} />{/if}
-{#if switcher}<QuickSwitcher {navigate} close={closeSwitcher} />{/if}
+{#if switcher}<QuickSwitcher pages={visiblePages} {navigate} close={closeSwitcher} />{/if}
 <style>
   .account-banner{position:fixed;bottom:12px;right:12px;max-width:min(460px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px;z-index:2}.account-banner button{background:transparent;color:var(--accent);border:0;white-space:nowrap;min-height:40px}
   .expiry-banner { position:fixed; z-index:3; bottom:max(12px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); display:flex; gap:12px; align-items:center; padding:8px 12px 8px 16px; border-radius:8px; background:#922d30; color:white; box-shadow:0 3px 15px #0003; font-size:15px; }

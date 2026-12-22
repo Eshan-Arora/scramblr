@@ -1,9 +1,9 @@
 <script lang="ts">
   import { account } from '../lib/account.svelte';
   import { guest } from '../lib/storage';
-  import { pages, type Page } from '../lib/navigation';
-  let { current, navigate, modifier, leave, openAccount, embedded = false }: {
-    embedded?: boolean; current: Page; navigate: (page: Page, keyboard?: boolean) => void;
+  import type { PageLink, Page } from '../lib/navigation';
+  let { pages, current, navigate, modifier, leave, openAccount, embedded = false }: {
+    pages: PageLink[]; embedded?: boolean; current: Page; navigate: (page: Page, keyboard?: boolean) => void;
     modifier: string; leave: () => void; openAccount: () => void;
   } = $props();
   let nav: HTMLElement;
