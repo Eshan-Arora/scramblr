@@ -31,7 +31,7 @@
   .idle button { pointer-events:auto; }
   .scramble { font-family:var(--font-mono); appearance:none; display:block; margin:0 auto; max-width:100%; border:0; padding:0; background:transparent; font-weight:700; line-height:1.7; white-space:pre-line; font-size:clamp(24px,3vw,32px); }
   @media (any-pointer:coarse) {
-    .scramble-line { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+    .scramble-line { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   }
   .compact { position:absolute; top:max(12px,env(safe-area-inset-top)); left:62px; }
   .scramble.icon { width:44px; display:grid; place-items:center; color:var(--accent); }

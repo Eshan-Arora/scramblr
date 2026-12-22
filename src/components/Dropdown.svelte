@@ -33,7 +33,8 @@
 </Popover.Root>
 <style>
   :global(.app-select) { width:100%; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 12px; border:1px solid var(--line); border-radius:5px; background:var(--surface); font-size:16px; text-align:left; }
-  :global(.app-select:hover), :global(.app-select[data-state="open"]) { border-color:var(--accent); }
+  @media (hover:hover) { :global(.app-select:hover) { border-color:var(--accent); } }
+  :global(.app-select[data-state="open"]) { border-color:var(--accent); }
   .select-accessory { display:flex; align-items:center; gap:10px; color:var(--muted); }
   kbd { font:11px var(--font); white-space:nowrap; }
   :global(.app-select-menu) { z-index:40; --list-height:calc(var(--bits-popover-content-available-height) - 64px); width:max(160px,var(--bits-popover-anchor-width)); padding:4px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); box-shadow:0 6px 20px #17261b12; outline:none; }

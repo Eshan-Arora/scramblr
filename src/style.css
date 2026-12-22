@@ -1,6 +1,13 @@
 @import "@cubing/icons/css";
 :root { --sidebar-width:min(284px,85vw); --font:'Trebuchet MS', Arial, sans-serif; --font-mono:'Courier New', Courier, monospace; --accent:#174d3b; --accent-soft:#edf4ef; --ink:#1d1f21; --muted:#535e57; --line:#e3e7e3; --surface:#fff; --subtle:#f6f7f5; --error:#ad3933; font-family:var(--font); color:var(--ink); background:var(--surface); font-synthesis:none; -webkit-font-smoothing:auto; color-scheme:light; }
+/* Safari highlights the entire hit area by default, even for cards and labels. */
+:root { -webkit-tap-highlight-color:transparent; }
 * { box-sizing:border-box; }
+@media (hover:none) {
+  :root :is(nav button, [role="option"], summary, .press-row):active {
+    background-image:linear-gradient(#174d3b0d, #174d3b0d);
+  }
+}
 body { margin:0; }
 button,input,select { font:inherit; color:inherit; }
 button { cursor:pointer; touch-action:manipulation; }
@@ -12,12 +19,12 @@ input,select { border:1px solid var(--line); border-radius:5px; padding:10px 12p
 :where(:root:not([data-keyboard-nav])) :where(button, a, [tabindex]):focus-visible,
 :where(main, dialog):focus-visible { outline:none; }
 .quiet { background:transparent; border:1px solid var(--line); border-radius:5px; padding:10px 16px; font-size:14px; }
-.quiet:hover { background:var(--accent-soft); border-color:var(--accent); }
+@media (hover:hover) { .quiet:hover { background:var(--accent-soft); border-color:var(--accent); } }
 .muted { color:var(--muted); }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .menu-toggle { position:fixed; top:max(12px, env(safe-area-inset-top)); left:12px; width:44px; height:44px; display:grid; place-items:center; border:0; background:var(--surface); border-radius:6px; color:var(--accent); z-index:10; }
 .time-toggle { position:absolute; }
-.menu-toggle:hover,.drawer-close:hover { background:var(--accent-soft); }
+@media (hover:hover) { .menu-toggle:hover,.drawer-close:hover { background:var(--accent-soft); } }
 .drawer-overlay { position:fixed; inset:0; background:#17261b30; z-index:20; }
 .drawer { position:fixed; inset:0 auto 0 0; width:var(--sidebar-width); background:var(--surface); z-index:21; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
 .drawer-close { position:absolute; right:8px; top:14px; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:6px; background:transparent; color:var(--accent); }

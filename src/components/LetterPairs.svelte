@@ -157,7 +157,7 @@
   h1 { font-size:18px; margin:0; }
   a { display:flex; align-items:center; gap:8px; color:var(--accent); text-decoration:none; }
   .stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:20px; width:min(100%,620px); margin:auto; padding:16px 0; }
-  .card { display:block; width:100%; height:min(48dvh,390px); min-height:100px; overflow:hidden; padding:clamp(14px,4vmin,32px); border-radius:10px; background:var(--surface); border:1px solid var(--line); box-shadow:0 3px 14px #17261b08; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .card { display:block; width:100%; height:min(48dvh,390px); min-height:100px; overflow:hidden; padding:clamp(14px,4vmin,32px); border-radius:10px; background:var(--surface); border:1px solid var(--line); box-shadow:0 3px 14px #17261b08; user-select:none; }
   .face { display:flex; flex-direction:column; justify-content:center; align-items:center; width:100%; height:100%; gap:12px; }
   .letters { font-size:min(30vw,22dvh,136px); font-weight:700; letter-spacing:.04em; padding-left:.04em; }
   .image { display:block; width:100%; flex:1; min-height:0; }
@@ -169,7 +169,7 @@
   .primary kbd { color:inherit; border-color:rgba(255,255,255,.5); }
   @media (min-width:768px) and (pointer:fine) { kbd { display:block; } }
   .primary { background:var(--accent); color:var(--surface); border-color:var(--accent); }
-  .primary:hover { background:#113c2d; }
+  @media (hover:hover) { .primary:hover { background:#113c2d; } }
   .empty { margin:auto; }
   p { position:fixed; bottom:8px; color:var(--error); background:var(--surface); }
   @media(max-width:767px), (max-height:550px) {

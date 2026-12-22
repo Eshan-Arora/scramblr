@@ -56,7 +56,7 @@
     container-type:inline-size;
   }
   .advance-area { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
-  .advance-area,.counter { -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  .advance-area,.counter { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
   .moves-area { pointer-events:none; display:flex; flex-direction:column; min-height:0; }
   .moves-area::before { content:''; flex:0 1 calc(var(--top-space) - 64px); }
   .moves { flex:none; max-height:100%; overflow:auto; padding:4px; }

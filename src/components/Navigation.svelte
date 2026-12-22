@@ -31,7 +31,7 @@
   .embedded { padding:6px 12px 12px; scroll-padding-block:6px; flex:1; min-height:0; }
   .wordmark { padding:4px 12px 30px; font-weight:700; font-size:18px; }
   button { text-align:left; padding:12px; border:0; border-radius:5px; background:transparent; display:flex; align-items:center; justify-content:space-between; }
-  button:hover { background:var(--subtle); }
+  @media (hover:hover) { button:hover { background:var(--subtle); } }
   .chosen { color:var(--accent); background:var(--accent-soft); font-weight:700; }
   .section-label { padding:24px 12px 6px; font-size:12px; color:var(--muted); }
   .settings-link { margin-top:auto; }

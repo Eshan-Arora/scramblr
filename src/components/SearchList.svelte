@@ -52,7 +52,8 @@
   input,button { width:100%; }
   .results { margin-top:4px; max-height:var(--list-height); overflow:auto; overscroll-behavior:contain; }
   button { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; background:var(--surface); border:0; border-radius:5px; }
-  button:hover,.highlight { background:var(--accent-soft); color:var(--accent); }
+  @media (hover:hover) { button:hover { background:var(--accent-soft); color:var(--accent); } }
+  .highlight { background:var(--accent-soft); color:var(--accent); }
   p { color:var(--muted); font-size:14px; }
   @media (min-width:768px) and (pointer:fine) { button { min-height:32px; padding-block:5px; } }
 </style>

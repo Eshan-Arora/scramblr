@@ -206,7 +206,7 @@
         </th>{/each}<th aria-label="Actions"></th>
       </tr></thead><tbody>
         {#each rows as row,i (row.session.id)}
-          <tr data-session={row.session.id} class:reorderable onpointerdown={e => startDrag(e, row.session.id)}
+          <tr class="press-row" data-session={row.session.id} class:reorderable onpointerdown={e => startDrag(e, row.session.id)}
             oncontextmenu={e => { if (pending || drag) e.preventDefault(); }}
             class:drop-above={drag?.target === row.session.id && rows.findIndex(r => r.session.id === drag?.id) > i}
             class:drop-below={drag?.target === row.session.id && rows.findIndex(r => r.session.id === drag?.id) < i}
@@ -265,7 +265,7 @@
   .confirm h2 { overflow-wrap:anywhere; }
   .confirm div { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
   .destructive { background:var(--error); border-color:var(--error); color:white; }
-  .destructive:hover { background:var(--error); border-color:var(--error); }
+  @media (hover:hover) { .destructive:hover { background:var(--error); border-color:var(--error); } }
   .actions { width:1%; padding-inline:0; }
   .more { min-width:44px; opacity:1; color:var(--muted); letter-spacing:1px; }
   .action-menu { display:flex; flex-wrap:wrap; justify-content:flex-end; background:var(--subtle); }
@@ -294,7 +294,8 @@
   .reorderable:active,.reorderable:active .name { cursor:grabbing; }
   .drop-above td { box-shadow:inset 0 2px var(--accent); }
   .drop-below td { box-shadow:inset 0 -2px var(--accent); }
-  tbody tr:not(.reorderable) { cursor:pointer; } .current { background:var(--accent-soft); } tr:not(.current):hover td { background:var(--subtle); }
+  tbody tr:not(.reorderable) { cursor:pointer; } .current { background:var(--accent-soft); }
+  @media (hover:hover) { tr:not(.current):hover td { background:var(--subtle); } }
   .event-cell { display:flex; align-items:center; justify-content:space-between; }
   .event { display:inline-flex; align-items:center; gap:4px; font-size:12px; white-space:nowrap; }
   footer { border-top:1px solid var(--line); padding-top:8px; }

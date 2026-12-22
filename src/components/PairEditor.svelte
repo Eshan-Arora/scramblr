@@ -178,7 +178,7 @@
   input[role=switch]:checked { background:var(--accent); }
   input[role=switch]:checked::before { transform:translateX(16px); }
   a { width:44px; height:44px; border-radius:5px; text-decoration:none; display:grid; place-items:center; color:var(--accent); }
-  a:hover { background:var(--accent-soft); }
+  @media (hover:hover) { a:hover { background:var(--accent-soft); } }
   .sheet { overflow:auto; overscroll-behavior:contain; border:1px solid var(--line); border-radius:6px; scroll-padding:42px 0 0 46px; }
   table { border-spacing:0; }
   th, td { padding:0; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
@@ -193,7 +193,7 @@
   .cell input { border:none; min-width:0; width:100%; background:transparent; outline:none; padding:8px 0 8px 10px; }
   .cell button { flex:none; width:44px; height:44px; padding:4px; display:grid; place-items:center; border:0; background:transparent; color:var(--muted); }
   .cell button:focus-visible { outline-offset:-4px; }
-  .cell button:hover { background:var(--accent-soft); color:var(--accent); }
+  @media (hover:hover) { .cell button:hover { background:var(--accent-soft); color:var(--accent); } }
   dialog { border:none; border-radius:8px; padding:16px; color:var(--ink); max-width:calc(100vw - 16px); }
   dialog::backdrop { background:#17261b55; }
   .preview { width:min(72vw,420px); max-width:100%; height:50dvh; margin:auto; }

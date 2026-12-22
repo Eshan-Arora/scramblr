@@ -34,9 +34,9 @@
   button[aria-pressed="true"] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
   span { margin-left:auto; color:var(--muted); font-size:12px; }
   .copy { display:grid; place-items:center; color:var(--muted); border-color:transparent; }
-  .copy:hover { color:var(--accent); background:var(--accent-soft); }
+  @media (hover:hover) { .copy:hover { color:var(--accent); background:var(--accent-soft); } }
   .trash { display:grid; place-items:center; color:var(--muted); }
-  .trash:hover:enabled { color:var(--error); border-color:currentColor; }
+  @media (hover:hover) { .trash:hover:enabled { color:var(--error); border-color:currentColor; } }
   @media(pointer:fine) { button { min-height:30px; } }
   @media(pointer:coarse) { button { min-width:44px; } }
 </style>

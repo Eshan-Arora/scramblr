@@ -260,7 +260,7 @@
             <div class="columns"><span>#</span><span>Source</span><span>Commutator</span><span>Moves</span></div>
             <div class="options">
               {#each choices as [alg, moves, source], i}
-                <button class="row" class:chosen={preference && preference[0] === alg}
+                <button class="row press-row" class:chosen={preference && preference[0] === alg}
                   aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
                   disabled={busy} onclick={() => save({ preferred: alg })}>
                   <span class="number" class:pending={i === 0 && numberTimer !== undefined}>{i + 1}</span>
@@ -312,7 +312,7 @@
         <input type="checkbox" aria-label={m.name} disabled={!m.pairs.length}
           checked={checked > 0 && checked === m.drills.length} indeterminate={checked > 0 && checked < m.drills.length}
           onchange={e => toggleLesson(m, e.currentTarget.checked)} />
-        <button aria-expanded={open} aria-controls={'drills-' + i} disabled={!m.pairs.length}
+        <button class="press-row" aria-expanded={open} aria-controls={'drills-' + i} disabled={!m.pairs.length}
           onclick={() => expanded = open ? expanded.filter(name => name !== m.name) : [...expanded, m.name]}>
           {m.name}
           {@render tally(count, m.pairs.length)}
@@ -322,7 +322,7 @@
       <div id={'drills-' + i} hidden={!open}>
         {#each m.drills as drill}
           {@const done = progress(drill, cards)}
-          <label>
+          <label class="press-row">
             <input type="checkbox" value={drill.name} bind:group={draft} />
             <code>{drill.pairs.map(p => label(p, settings)).join(' ')}</code>
             {@render tally(done, drill.pairs.length)}
@@ -352,15 +352,15 @@
   .progress span:first-of-type { flex:1; }
   .arrow { flex:none; width:44px; margin-left:-12px; border:0; background:transparent; color:var(--accent); display:grid; place-items:center; border-radius:5px; }
   .arrow.forward { margin:0 -12px 0 0; }
-  .arrow:enabled:hover { background:var(--accent-soft); }
+  @media (hover:hover) { .arrow:enabled:hover { background:var(--accent-soft); } }
   .progress span:last-child { white-space:nowrap; }
-  .card { width:100%; height:min(48dvh,390px); min-height:130px; border-radius:10px; background:var(--surface); border:1px solid var(--line); box-shadow:0 3px 14px #17261b08; }
+  .card { width:100%; height:min(61dvh,550px); min-height:130px; border-radius:10px; background:var(--surface); border:1px solid var(--line); box-shadow:0 3px 14px #17261b08; }
   .front { font-size:min(30vw,22dvh,136px); font-weight:700; letter-spacing:.04em; padding-left:.04em; user-select:none; }
   .back { display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:auto; text-align:center; padding:16px; }
   .answer strong { display:block; font-size:36px; margin-bottom:4px; }
   .preferred { font:700 clamp(20px,4vmin,30px)/1.35 var(--font-mono); padding:24px 0 12px; color:var(--accent); text-wrap:balance; }
   .base { font:16px var(--font-mono); margin-bottom:12px; }
-  .picking { height:min(61dvh,550px); justify-content:flex-start; padding:0; }
+  .picking { justify-content:flex-start; padding:0; }
   .picking .answer { padding:18px 0 12px; }
   .columns, .row { display:grid; grid-template-columns:24px 166px 1fr 48px; gap:12px; align-items:center; text-align:left; width:100%; padding:10px 18px; font-size:13px; color:var(--muted); }
   .columns span:first-child, .number { text-align:center; font-variant-numeric:tabular-nums; }
@@ -376,7 +376,7 @@
   .links { gap:18px; margin-top:12px; }
   .picking .links { margin-top:auto; }
   a, .links button, .heading button { text-decoration:none; background:none; border:0; padding:0; color:var(--accent); font-size:14px; display:grid; align-items:center; min-height:44px; }
-  a:hover, .links button:hover { text-decoration:underline; }
+  @media (hover:hover) { a:hover, .links button:hover { text-decoration:underline; } }
   .actions { gap:12px; height:48px; flex:none; width:min(100%,360px); margin:0 auto; }
   .actions button { flex:1; justify-content:center; font-size:16px; }
   kbd { display:none; font:12px var(--font); color:var(--muted); border:1px solid var(--line); border-radius:3px; padding:1px 4px; }
@@ -386,9 +386,9 @@
     .number { border:1px solid var(--line); border-radius:3px; padding:2px 0; font-size:12px; }
   }
   .primary { background:var(--accent); color:var(--surface); border-color:var(--accent); }
-  .primary:hover { background:#113c2d; }
+  @media (hover:hover) { .primary:hover { background:#113c2d; } }
   .quiet.complete { color:var(--accent); background:var(--accent-soft); border-color:#c4ddcc; }
-  .quiet.complete:hover { border-color:var(--accent); }
+  @media (hover:hover) { .quiet.complete:hover { border-color:var(--accent); } }
   p { color:var(--error); }
   dialog { color:var(--ink); width:min(520px,94vw); height:min(760px,100dvh - 36px); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px 22px 22px; }
   dialog::backdrop { background:#17261b30; }
@@ -417,7 +417,7 @@
     section { padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom)); }
     header { padding-left:52px; }
     .stage { padding:8px 0 0; gap:10px; }
-    .picking { height:min(70dvh,550px); }
+    .card { height:min(70dvh,550px); }
     .picking .answer { padding:10px 0; }
     .answer strong { font-size:28px; }
     .columns, .row { grid-template-columns:20px minmax(0,1fr) 38px; font-size:12px; gap:3px 8px; padding:9px 10px; }
@@ -428,7 +428,6 @@
     a, .links button { font-size:13px; }
   }
   @media(max-height:490px) {
-    section { height:auto; min-height:100dvh; }
-    .back { height:auto; }
+    section { min-height:375px; }
   }
 </style>
