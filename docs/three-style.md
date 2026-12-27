@@ -12,14 +12,25 @@ related cases and lists the actual directions using the current letter scheme.
 Individual drills and whole milestones can be mixed. The selection is saved
 on this device per account, including existing whole-milestone selections.
 
-Practice stays within the selection, prioritizing due reviews, then new
-cases in lesson order. When the queue is ahead of schedule it repeats the
-nearest reviews from the same selection. Changing an algorithm can split
+Practice stays within the selection. Due reviews take priority, then new
+cases appear in lesson order. Changing an algorithm can split
 a drill across milestones. Only directions in the selected milestone and
 drill are included. A green count means every direction in that drill or
 milestone was last rated Good. The Milestones button turns green when
 the whole selection is complete. Completing
 a lesson keeps it available for review until the selection changes.
+
+3-Style and Letter Pairs shuffle due reviews, giving more overdue cards
+better odds of appearing early. Once caught up, each extra pass favors
+shorter intervals near the front and covers the selection before repeating.
+Newly due reviews can interrupt a pass. Again resets the interval and
+prioritizes a retry after 50–70 seconds, sooner if no other card is available.
+
+Good schedules a new or missed card for 10 minutes. Further scheduled
+successes advance to 1, 3, 7, 14, 30 and 60 days. Extra practice leaves the
+schedule alone until the last quarter of the interval. A Good then advances
+one level with a shorter delay. For example, recalling a 7-day card after
+6 days earns 12 days instead of 14.
 
 The 36 directions containing Speffz B have their own UBR lesson. N and Q
 are separate stickers on that piece. The other lessons cover eight-movers,

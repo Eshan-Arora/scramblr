@@ -1,7 +1,7 @@
 import data from './ufr.json' with { type: 'json' };
 import { stickers } from './cube.ts';
 import { schemeLetter } from './letter-scheme.ts';
-import { review } from './letter-pairs.ts';
+import { review, ReviewQueue, type Schedule } from './review.ts';
 import type { Settings } from './settings.ts';
 import type { CommCard } from './comm-card.ts';
 
@@ -223,7 +223,7 @@ export function currentMilestone(stages: Milestone[], cards: Map<string, CommCar
   return stages.find(stage => stage.pairs.some(pair => !cards.get(pair)?.level));
 }
 
-export type Attempt = { pair: string; levelBefore: number; good: boolean; at: number };
+export type Attempt = { pair: string; before: Schedule; good: boolean; at: number; retry: number };
 
 // Replace the original grade and replay any later attempts at this pair.
 // Keep their timestamps so browsing history never postpones a review.
@@ -231,32 +231,24 @@ export function correctGrade(history: Attempt[], index: number, good: boolean) {
   const original = history[index];
   const updated = history.slice();
   updated[index] = { ...original, good };
-  let result = review(original.levelBefore, good, original.at);
+  let result = review(original.before, good, original.at, original.retry);
   for (let i = index + 1; i < history.length; i++) {
     const later = history[i];
     if (later.pair !== original.pair) continue;
-    updated[i] = { ...later, levelBefore: result.level };
-    result = review(result.level, later.good, later.at);
+    updated[i] = { ...later, before: result };
+    result = review(result, later.good, later.at, later.retry);
   }
   return { updated, result };
 }
 
-export function nextComm(stages: Milestone[], cards: Map<string, CommCard>, previous = '', now = Date.now()) {
+export function nextComm(stages: Milestone[], cards: Map<string, CommCard>, previous = '', now = Date.now(), queue = new ReviewQueue()) {
   // A deferred card may have moved to another selected milestone. Give
   // the user another case before returning to it, even if it's now first.
   const stage = previous && !cards.get(previous)?.due
     ? stages.find(m => m.pairs.some(key => key !== previous && !cards.get(key)?.level))
     : currentMilestone(stages, cards);
-  const seen = stages.flatMap(m => m.pairs)
-    .filter(pair => pair !== previous && cards.get(pair)?.due)
-    .sort((a,b) => cards.get(a)!.due - cards.get(b)!.due);
-
-  // Earlier reviews can interrupt new material. Retry misses before moving
-  // on, using a familiar card as a spacer if the last case was missed.
-  const due = seen.find(pair => cards.get(pair)!.due <= now);
-  if (due) return due;
+  // Offer only the next new case so shuffling reviews preserves lesson order.
   const fresh = stage?.pairs.find(pair => pair !== previous && !cards.get(pair)?.due);
-  if (fresh) return fresh;
-  const retry = stage?.pairs.find(pair => pair !== previous && !cards.get(pair)?.level);
-  return retry ?? seen[0] ?? stages.find(m => m.pairs.length)?.pairs[0] ?? '';
+  const eligible = stages.flatMap(m => m.pairs).filter(pair => pair === fresh || cards.get(pair)?.due);
+  return queue.order(eligible, cards, previous, now)[0] ?? stages.find(m => m.pairs.length)?.pairs[0] ?? '';
 }

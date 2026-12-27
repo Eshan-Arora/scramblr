@@ -2,7 +2,7 @@
   import { onDestroy, tick } from 'svelte';
   import { liveQuery } from 'dexie';
   import { byKind, change, getMeta, setMeta, write } from '../lib/storage';
-  import { review } from '../lib/letter-pairs';
+  import { review, retryDelay, ReviewQueue } from '../lib/review';
   import { emptyComm, type CommCard } from '../lib/comm-card';
   import { type Attempt, blddb, correctGrade, jackSheet, label, nextComm, optionsFor, personalPlan,
     lessonsFor, preferenceChange, progress, selected, selectedStages, sheet, type Lesson } from '../lib/three-style';
@@ -23,6 +23,7 @@
   let origin = $state('');
   let revealed = $state(false);
   let changing = $state(false);
+  let queue = new ReviewQueue();
   let history = $state<Attempt[]>([]);
   let cursor = $state(0);
   let paused: { pair: string; origin: string; revealed: boolean; changing: boolean };
@@ -65,7 +66,7 @@
   });
 
   function advance(previous = '') {
-    pair = nextComm(stages, cards, previous);
+    pair = nextComm(stages, cards, previous, Date.now(), queue);
     origin = course.stageOf.get(pair)?.name ?? '';
     revealed = changing = false;
   }
@@ -107,6 +108,7 @@
       return active.length && active.length === m.drills.length ? [m.name] : active.map(d => d.name);
     });
     void setMeta(owner + '.comm-focus', focus.join('|')).catch(() => error = 'Couldn’t save milestones.');
+    queue = new ReviewQueue();
     history = [];
     cursor = 0;
     dialog.close();
@@ -157,8 +159,10 @@
       navigate(1);
       return;
     }
-    const attempt = { pair, levelBefore: cards.get(pair)?.level ?? 0, good, at: Date.now() };
-    if (!await save(review(attempt.levelBefore, good, attempt.at))) return;
+    const { level, due } = cards.get(pair) ?? emptyComm;
+    const attempt = { pair, before: { level, due }, good, at: Date.now(), retry: retryDelay() };
+    if (!await save(review(attempt.before, good, attempt.at, attempt.retry))) return;
+    queue.record(pair);
     history.push(attempt);
     cursor = history.length;
     advance(pair);

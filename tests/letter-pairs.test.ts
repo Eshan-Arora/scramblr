@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
-import { cornerGrid, emptyPair, nextPair, review, validPairChange } from '../src/lib/letter-pairs.ts';
+import { cornerGrid, emptyPair, nextPair, validPairChange } from '../src/lib/letter-pairs.ts';
+import { review } from '../src/lib/review.ts';
 import { defaults } from '../src/lib/settings.ts';
 import { speffzScheme } from '../src/lib/letter-scheme.ts';
 import { db, change, write, imageKeys, claim, applyPage } from '../src/lib/storage.ts';
@@ -23,9 +24,9 @@ test('corner grid follows the current scheme and whole buffer piece', () => {
 });
 
 test('spaced reviews return due misses before new pairs and avoid immediate repeats', () => {
-  const again = review(5, false, 10);
-  const good = review(0, true, 10);
-  assert.ok(again.due < good.due && good.due < review(1, true, 10).due);
+  const again = review({ level: 5, due: 0 }, false, 10);
+  const good = review({ level: 0, due: 0 }, true, 10);
+  assert.ok(again.due < good.due && good.due < review({ level: 1, due: 0 }, true, 10).due);
   const deck = new Map([
     ['AB', { ...emptyPair, ...good }],
     ['AC', { ...emptyPair, ...again }],
@@ -35,7 +36,7 @@ test('spaced reviews return due misses before new pairs and avoid immediate repe
   assert.equal(nextPair(deck, '', again.due + 1), 'AC');
   assert.equal(nextPair(deck, 'AC', again.due + 1), 'AD');
   deck.delete('AD');
-  assert.equal(nextPair(deck, '', 11), 'AC');
+  assert.equal(nextPair(deck, '', 11), 'AB');
   deck.delete('AB');
   assert.equal(nextPair(deck, 'AC', 12), 'AC');
   deck.clear();
@@ -44,8 +45,8 @@ test('spaced reviews return due misses before new pairs and avoid immediate repe
 
 test('sync accepts only pair words and valid review metadata', () => {
   assert.ok(validPairChange('AB', 'create', emptyPair));
-  assert.ok(validPairChange('AB', 'edit', review(0, true)));
-  assert.ok(!validPairChange('AB', 'create', review(1, false)));
+  assert.ok(validPairChange('AB', 'edit', review({ level: 0, due: 0 }, true)));
+  assert.ok(!validPairChange('AB', 'create', review({ level: 1, due: 0 }, false)));
   assert.ok(!validPairChange('AB', 'edit', { ...emptyPair, image: 'x' }));
   assert.ok(!validPairChange('AB', 'edit', { ...emptyPair, level: -1 }));
   assert.ok(!validPairChange('ABC', 'create', emptyPair));
@@ -64,7 +65,7 @@ test('local images follow guest claim and never enter sync, reviews merge with r
   assert.equal(await readImage('bob','AB'), undefined);
   assert.deepEqual((await db.queue.toArray()).filter(row => row.kind === 'pair').map(row => row.payload), [initial]);
   await db.queue.clear();
-  const progress = review(1, true);
+  const progress = review({ level: 1, due: 0 }, true);
   await write('alice', change('pair','AB','edit',progress));
   await applyPage('alice', [{kind:'pair',entity:'AB',body:JSON.stringify({...initial,word:'sail'}),deleted:0}],
     '[1,"pair","AB"]', '[0,"",""]');

@@ -2,7 +2,8 @@
   import { liveQuery } from 'dexie';
   import type { Settings } from '../lib/settings';
   import { byKind, change, imageKeys, write } from '../lib/storage';
-  import { cornerGrid, emptyPair, nextPair, randomRanks, reviewOrder, review, type Pair } from '../lib/letter-pairs';
+  import { cornerGrid, emptyPair, nextPair, type Pair } from '../lib/letter-pairs';
+  import { review, ReviewQueue } from '../lib/review';
   import { prioritizeImages } from '../lib/pair-images';
   import PairEditor from './PairEditor.svelte';
   import PairImage from './PairImage.svelte';
@@ -19,7 +20,7 @@
   let busy = $state(false);
   let error = $state('');
   const grid = $derived(cornerGrid(settings, hide));
-  const ranks = $derived(randomRanks(grid.pairs));
+  const queue = new ReviewQueue();
   const deck = $derived.by(() => {
     const result = new Map<string, Pair>();
     for (const key of grid.pairs) {
@@ -47,14 +48,14 @@
 
   $effect(() => {
     if (editing || !deck.has(current)) {
-      current = editing ? '' : nextPair(deck, '', Date.now(), ranks);
+      current = editing ? '' : nextPair(deck, '', Date.now(), queue);
       revealed = false;
     }
   });
 
   $effect(() => {
     if (!editing && current) {
-      const next = reviewOrder(deck, current, ranks).slice(0, 10);
+      const next = queue.order([...deck.keys()], deck, current, Date.now()).slice(0, 10);
       return prioritizeImages(owner, [current, ...next]);
     }
   });
@@ -76,9 +77,9 @@
     error = '';
     try {
       const key = current;
-      const progress = review(pair.level, good);
-      await save(key, progress);
-      current = nextPair(deck, key, Date.now(), ranks);
+      await save(key, review(pair, good));
+      queue.record(key);
+      current = nextPair(deck, key, Date.now(), queue);
       revealed = false;
     } catch {
       error = 'Couldn’t save review.';

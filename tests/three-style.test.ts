@@ -5,7 +5,8 @@ import { cube3x3x3 } from 'cubing/puzzles';
 import { catalog, correctGrade, currentMilestone, inverse, label, nextComm, optionsFor, plan,
   lessonsFor, personalPlan, preferenceChange, progress, reverse, selected, selectedStages } from '../src/lib/three-style.ts';
 import { emptyComm, validCommChange } from '../src/lib/comm-card.ts';
-import { cornerGrid, review } from '../src/lib/letter-pairs.ts';
+import { review } from '../src/lib/review.ts';
+import { cornerGrid } from '../src/lib/letter-pairs.ts';
 import { availablePages, searchPages } from '../src/lib/navigation.ts';
 import { defaults, normalizeSettings } from '../src/lib/settings.ts';
 import { speffzScheme } from '../src/lib/letter-scheme.ts';
@@ -57,12 +58,14 @@ test('a six-card drill loops locally and can be combined with another drill or a
   assert.deepEqual(focus[0].pairs, ['DW','AW','HW','WD','WA','WH']);
   const cards = new Map([['DG', { ...emptyComm, due:1 }]]);
   let previous = '';
-  for (const key of [...focus[0].pairs, 'DW']) {
+  for (const key of focus[0].pairs) {
     assert.equal(nextComm(focus, cards, previous, 50), key);
     cards.set(key, { ...emptyComm, level:1, due:100 + cards.size });
     previous = key;
   }
   assert.equal(progress(focus[0], cards), 6);
+  const next = nextComm(focus, cards, previous, 50);
+  assert.ok(focus[0].pairs.includes(next) && next !== previous);
   const mixed = selectedStages(lessons, [lessons[2].name, w.name, lessons[3].drills[0].name]);
   assert.deepEqual(mixed.map(m => m.pairs.length), [62,14]);
 });
@@ -163,7 +166,8 @@ test('practice stays in the selected milestone after it is complete', () => {
     previous = pair;
   }
   assert.equal(currentMilestone(focus, cards), undefined);
-  assert.equal(nextComm(focus, cards, previous, 0), 'DG');
+  const next = nextComm(focus, cards, previous, 0);
+  assert.ok(focus[0].pairs.includes(next) && next !== previous);
 });
 
 test('later skips the moved card even if its destination is also selected', () => {
@@ -181,23 +185,25 @@ test('retry misses before moving on, mix due reviews in, and respect optional mi
   assert.equal(progress(first, cards), first.pairs.length - 1);
   const spacer = nextComm(milestones, cards, last, 0);
   assert.ok(first.pairs.includes(spacer) && spacer !== last);
-  assert.equal(nextComm(milestones, cards, spacer, 0), last);
+  assert.notEqual(nextComm(milestones, cards, spacer, 0), last);
+  assert.equal(nextComm(milestones, cards, spacer, 100), last);
   cards.set(last, { ...emptyComm, level:1, due:100 });
   assert.equal(nextComm(milestones, cards, last, 0), second.pairs[0]);
   assert.equal(nextComm(milestones, cards, second.pairs[0], 101), last);
   assert.equal(nextComm([second, milestones[3]], cards, '', 101), second.pairs[0]);
 });
 
-test('correcting a rating uses the original time and level, even after repeat attempts', () => {
-  const first = { pair:'BG', good:false, at:100, levelBefore:3 };
-  const other = { pair:'AG', good:true, at:200, levelBefore:1 };
-  const repeat = { pair:'BG', good:true, at:300, levelBefore:0 };
-  assert.deepEqual(correctGrade([first], 0, true).result, review(3, true, first.at));
+test('correcting a rating replays early credit and preserves the original retry delay', () => {
+  const first = { pair:'BG', good:false, at:100, before:{ level:3, due:90 }, retry:57000 };
+  const other = { ...first, pair:'AG', good:true, at:200 };
+  const repeat = { ...first, good:true, at:60000, before:review(first.before, false, first.at, first.retry) };
+  const promoted = review(first.before, true, first.at);
   const { updated, result } = correctGrade([first, other, repeat], 0, true);
-  assert.deepEqual(result, review(4, true, repeat.at));
-  assert.deepEqual(updated, [{ ...first, good:true }, other, { ...repeat, levelBefore:4 }]);
+  assert.equal(promoted.level, 4);
+  assert.deepEqual(result, promoted); // The repeat is now too early for credit.
+  assert.deepEqual(updated, [{ ...first, good:true }, other, { ...repeat, before:promoted }]);
   assert.deepEqual(correctGrade(updated, 0, false).updated, [first, other, repeat]);
-  assert.deepEqual(correctGrade(updated, 2, false).result, review(4, false, repeat.at));
+  assert.deepEqual(correctGrade(updated, 2, false).result, { level:0, due:repeat.at + repeat.retry });
 });
 
 test('every offered algorithm cycles exactly C → first → second with no side effects, including inverses', async () => {

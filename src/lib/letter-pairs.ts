@@ -1,5 +1,6 @@
 import { pieceKey, targetPool } from './buffers.ts';
 import { schemeLetter } from './letter-scheme.ts';
+import { ReviewQueue } from './review.ts';
 import type { Settings } from './settings.ts';
 
 export type Pair = { word: string; due: number; level: number };
@@ -25,27 +26,6 @@ export function validPairChange(key: string, action: string, p: Record<string, u
     && typeof p.due === 'number' && Number.isSafeInteger(p.due) && p.due >= 0;
 }
 
-// Short retries during a session, then increasingly spaced reviews.
-export function review(level: number, good: boolean, now = Date.now()) {
-  const minutes = [1, 10, 1440, 4320, 10080, 20160, 43200, 86400];
-  level = good ? Math.min(level + 1, minutes.length - 1) : 0;
-  return { level, due: now + minutes[level] * 60_000 };
-}
-
-// Keep random tie breaks stable while images arrive and the deck is recomputed.
-export function randomRanks(keys: Iterable<string>) {
-  return new Map([...keys].map(key => [key, Math.random()]));
-}
-
-// Due reviews first, then unseen pairs. If everything is ahead of schedule,
-// keep practice available by taking the nearest review.
-export function reviewOrder(deck: Map<string, Pair>, previous: string, ranks: Map<string, number>, now = Date.now()) {
-  return [...deck.keys()]
-    .filter(key => key !== previous || deck.size === 1)
-    .sort((a, b) => (deck.get(a)!.due || now) - (deck.get(b)!.due || now)
-      || (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
-}
-
-export function nextPair(deck: Map<string, Pair>, previous = '', now = Date.now(), ranks = randomRanks(deck.keys())) {
-  return reviewOrder(deck, previous, ranks, now)[0] ?? '';
+export function nextPair(deck: Map<string, Pair>, previous = '', now = Date.now(), queue = new ReviewQueue()) {
+  return queue.order([...deck.keys()], deck, previous, now)[0] ?? '';
 }
