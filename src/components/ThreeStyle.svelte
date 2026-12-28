@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { liveQuery } from 'dexie';
-  import { byKind, change, getMeta, setMeta, write } from '../lib/storage';
+  import { byKind, change, commFocus, saveCommFocus, write } from '../lib/storage';
   import { review, retryDelay, ReviewQueue } from '../lib/review';
   import { emptyComm, type CommCard } from '../lib/comm-card';
   import { type Attempt, blddb, correctGrade, jackSheet, label, nextComm, optionsFor, personalPlan,
@@ -45,14 +45,14 @@
     const user = owner;
     const sub = liveQuery(async () => ({
       rows: await byKind(user, 'comm').toArray(),
-      saved: await getMeta(user + '.comm-focus')
+      // Keep this session on its selected drills even when another device syncs.
+      saved: ready ? undefined : await commFocus(user)
     })).subscribe({
       next({ rows, saved }) {
         cards = new Map(rows.map(row => [row.entity, row.body as CommCard]));
-        if (!ready) {
-          const names = saved?.split('|') ?? [];
+        if (saved) {
           const first = lessons[1].drills[0];
-          focus = selectedStages(lessons, names).length ? names : first ? [first.name] : [];
+          focus = selectedStages(lessons, saved).length ? saved : first ? [first.name] : [];
           ready = true;
         }
       },
@@ -102,12 +102,14 @@
     if (checked) draft = [...draft, ...ids];
   }
 
+  const selection = $derived(lessons.flatMap(m => {
+    const active = m.drills.filter(d => draft.includes(d.name));
+    return active.length && active.length === m.drills.length ? [m.name] : active.map(d => d.name);
+  }));
+
   function practice() {
-    focus = lessons.flatMap(m => {
-      const active = m.drills.filter(d => draft.includes(d.name));
-      return active.length && active.length === m.drills.length ? [m.name] : active.map(d => d.name);
-    });
-    void setMeta(owner + '.comm-focus', focus.join('|')).catch(() => error = 'Couldn’t save milestones.');
+    focus = selection;
+    void saveCommFocus(owner, focus).catch(() => error = 'Couldn’t save milestones.');
     queue = new ReviewQueue();
     history = [];
     cursor = 0;
@@ -337,7 +339,7 @@
   </div>
   <div class="controls">
     <button class="quiet" onclick={() => draft = draft.length ? [] : lessons.flatMap(m => m.drills.map(d => d.name))}>{draft.length ? 'Clear' : 'Select all'}</button>
-    <button class="quiet primary" disabled={!draft.length} onclick={practice}>Practice selected</button>
+    <button class="quiet primary" disabled={!selection.length} onclick={practice}>Practice selected</button>
   </div>
 </dialog>
 

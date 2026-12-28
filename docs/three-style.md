@@ -9,8 +9,14 @@ Each direction has its own preference and rating. New users start with DG,
 DP, DS and their inverses. Expand a milestone to choose individual drills,
 or check its heading to include the whole milestone. Each drill groups
 related cases and lists the actual directions using the current letter scheme.
-Individual drills and whole milestones can be mixed. The selection is saved
-on this device per account, including existing whole-milestone selections.
+Individual drills and whole milestones can be mixed.
+
+**Practice selected** saves the selection for this account and syncs it
+across devices. Until the first confirmation, each device keeps its old
+local selection. Changes from other devices take effect the next time you
+open 3-Style after syncing. If devices make different choices offline, the
+last change received by the server wins. Signing in brings over a guest
+selection only if the account has no saved selection.
 
 Practice stays within the selection. Due reviews take priority, then new
 cases appear in lesson order. Changing an algorithm can split

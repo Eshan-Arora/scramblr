@@ -3,6 +3,7 @@ import { stickers } from './cube.ts';
 import { schemeLetter } from './letter-scheme.ts';
 import { review, ReviewQueue, type Schedule } from './review.ts';
 import type { Settings } from './settings.ts';
+import { families, milestoneNames } from './comm-focus.ts';
 import type { CommCard } from './comm-card.ts';
 
 // UFR snapshot. See docs/three-style.md for sources and move counting.
@@ -33,29 +34,6 @@ export function category(pair: string) {
   return /[FQ]/.test(pair) ? 'F or Q / D-layer' : 'Other U-side / D-layer';
 }
 
-// One entry per drill, with the starting direction of each family.
-// Group by shared setups, inserts and dependencies. Stable membership keeps
-// changing a preference from shifting unrelated pairs into another drill.
-const families = [
-  // UBR
-  'BG BP BS', 'BH BO BL', 'BK BT BF BR', 'BE BI BX BU', 'BD AB BV BW',
-  // Eight-movers
-  'DG DP DS', 'AG AP AS', 'EQ EF QR HQ', 'PT PL PH', 'FS FR',
-  // First setups
-  'DH DL DO', 'DK DT AK AT', 'AH AL AO AF', 'EX IX PX PU',
-  'GK KO KS', 'KL FK IK KU', 'HL HT LT', 'DU FT NW', 'PR OS ST',
-  // Familiar setups
-  'DN DR DE AD', 'DQ AQ EG ES', 'DW AW HW', 'EL ET IL IT', 'EU EV EW',
-  'EO IQ IO', 'EK HK NO GN', 'KX RX NX', 'FP FG FO FL', 'EP QV KR',
-  'GQ PQ KQ FU QS', 'FQ KW LX TV', 'IP IU HI', 'NU RU OU',
-  'FV FW LV', 'TU HV LW IW', 'GH GI GX', 'HN HR NR', 'OP OR OX',
-  'GR LR RT', 'LN NT', 'RV SV NV',
-  // Other setups
-  'DX AI EI EH', 'NS KN OQ', 'QT QX QW FH', 'LQ FX GT SR', 'GP PS GO GS',
-  'UW WX SU UX', 'RW GW SW', 'KT HO LO LS', 'TX IS',
-  // Advanced
-  'DV PW AV EN IN', 'UV VW VX', 'AN AU AX', 'QU NP GV IV', 'FN OV HU IR',
-].map(row => row.split(' '));
 const forwards = families.flat();
 const inverseDirections = new Set(forwards.map(reverse));
 export const plan = [...forwards, ...inverseDirections];
@@ -124,7 +102,6 @@ export function selected(pair: string, cards: Map<string, CommCard>) {
 
 const emptyDeck = new Map<string, CommCard>();
 const starters = new Map(plan.map(pair => [pair, optionsFor(pair, emptyDeck)[0]]));
-const names = ['UBR · Orozco', 'Eight-movers', 'First setups', 'Familiar setups', 'Other setups', 'Advanced'];
 const guide = 'BDAEKQPFUWGHLORSTXINV';
 function priority(pair: string) {
   return Math.min(guide.indexOf(pair[0]), guide.indexOf(pair[1]));
@@ -168,7 +145,7 @@ export function personalPlan(cards: Map<string, CommCard>) {
   }
   const byAlgorithm = new Map([...effective].map(([pair, [alg]]) => [alg, pair]));
   const hints = new Map<string, Hint>();
-  const stages = names.map(name => ({ name, pairs: [] as string[] }));
+  const stages = milestoneNames.map(name => ({ name, pairs: [] as string[] }));
   const stageOf = new Map<string, Milestone>();
   // Suffixes are strictly shorter. Visit them first so a lesson never
   // introduces a dependency after its variations.

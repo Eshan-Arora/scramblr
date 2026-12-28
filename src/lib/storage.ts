@@ -1,11 +1,12 @@
 import type { Pair } from './letter-pairs.ts';
 import type { CommCard } from './comm-card.ts';
+import type { CommFocus } from './comm-focus.ts';
 import Dexie, { type Table } from 'dexie';
 import type { Session, Solve } from './sessions.svelte';
 import { defaults, normalizeSettings, readSettings, type Settings } from './settings.ts';
 
-export type Kind = 'session' | 'solve' | 'settings' | 'pair' | 'comm';
-export type Body = Session | Solve | Settings | Pair | CommCard;
+export type Kind = 'session' | 'solve' | 'settings' | 'pair' | 'comm' | 'focus';
+export type Body = Session | Solve | Settings | Pair | CommCard | CommFocus;
 export type Change = {
   op: string;
   kind: Kind;
@@ -188,7 +189,7 @@ export async function claim(owner: string, email = '', sessionId = '', expectedS
       }
       await db.images.delete([guest, pair]);
     }
-    for (const kind of ['settings', 'session', 'solve', 'pair', 'comm'] as const) {
+    for (const kind of ['settings', 'session', 'solve', 'pair', 'comm', 'focus'] as const) {
       for (;;) {
         const rows = await byKind(guest, kind).limit(512).toArray();
         if (!rows.length) break;
@@ -252,4 +253,18 @@ export async function preferences(owner: string) {
   return normalizeSettings(
     ((await db.records.get([owner, 'settings', 'preferences']))?.body as Settings) ?? null,
   );
+}
+
+export async function commFocus(owner: string): Promise<string[]> {
+  const saved = await db.records.get([owner, 'focus', 'three-style']);
+  // Old device-only selections stay local until someone confirms a choice.
+  if (saved) return (saved.body as CommFocus).names;
+  return (await getMeta(owner + '.comm-focus'))?.split('|') ?? [];
+}
+
+export function saveCommFocus(owner: string, names: string[]) {
+  // A first edit on an offline device may race an existing account record.
+  // Create if absent, then replace the selection as one explicit choice.
+  return write(owner, change('focus', 'three-style', 'create', { names }),
+    change('focus', 'three-style', 'edit', { names }));
 }
