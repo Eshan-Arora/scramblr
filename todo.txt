@@ -4,8 +4,8 @@ timer
 extra
 - session agnostic prs (cross-session statistics)
 - animation on pb
-  - super big one on overall pb
   - proportional to number of solves in session
+  - also bigger on overall pb vs. session (evaluated by scramble type)
 - multiphase timer
 - stackmat wired input
 
