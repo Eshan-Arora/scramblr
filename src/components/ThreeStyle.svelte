@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { liveQuery } from 'dexie';
+  import AlgSheet from './AlgSheet.svelte';
   import { byKind, change, commFocus, saveCommFocus, write } from '../lib/storage';
   import { review, retryDelay, ReviewQueue } from '../lib/review';
   import { emptyComm, type CommCard } from '../lib/comm-card';
@@ -14,6 +15,7 @@
   let draft = $state<string[]>([]);
   let expanded = $state<string[]>([]);
   let dialog: HTMLDialogElement;
+  let algSheet: ReturnType<typeof AlgSheet>;
   let scroll: HTMLDivElement;
   let trainer: HTMLElement;
   let ready = $state(false);
@@ -35,8 +37,10 @@
   const stages = $derived(selectedStages(lessons, focus));
   const stage = $derived(course.stageOf.get(pair));
   const later = $derived(stage && stage.name !== origin);
-  const activeStage = $derived(stages.find(m => m.pairs.includes(pair)) ?? stage);
-  const complete = $derived(stages.length > 0 && stages.every(m => progress(m, cards) === m.pairs.length));
+  const canGrade = $derived(revealed && !later);
+  const total = $derived(stages.reduce((sum, m) => sum + m.pairs.length, 0));
+  const done = $derived(stages.reduce((sum, m) => sum + progress(m, cards), 0));
+  const complete = $derived(total > 0 && done === total);
   const preference = $derived(pair && selected(pair, cards));
   const base = $derived(course.hints.get(pair));
   const choices = $derived(pair ? optionsFor(pair, cards) : []);
@@ -83,7 +87,12 @@
     error = '';
   }
 
-  async function openMilestones() {
+  function openAlgs() {
+    cancelNumber();
+    algSheet.open();
+  }
+
+  async function openSelection() {
     cancelNumber();
     draft = lessons.flatMap(m => m.drills.filter(d => focus.includes(m.name) || focus.includes(d.name)).map(d => d.name));
     expanded = lessons.filter(m => !focus.includes(m.name) && m.drills.some(d => draft.includes(d.name))).map(m => m.name);
@@ -109,7 +118,7 @@
 
   function practice() {
     focus = selection;
-    void saveCommFocus(owner, focus).catch(() => error = 'Couldn’t save milestones.');
+    void saveCommFocus(owner, focus).catch(() => error = 'Couldn’t save selected comms.');
     queue = new ReviewQueue();
     history = [];
     cursor = 0;
@@ -193,11 +202,16 @@
 
   function keydown(e: KeyboardEvent) {
     if (blocked || dialog?.open || !ready || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
-    if (e.target instanceof Element && e.target.closest('nav, a, input, textarea, select, [contenteditable=true], [role=dialog], .menu-toggle, .drawer-close')) return;
+    if (e.target instanceof Element && e.target.closest('nav, a, input, textarea, select, [contenteditable=true], dialog, [role=dialog], .menu-toggle, .drawer-close')) return;
     const key = e.key.toLowerCase();
-    if (key === 'm') {
+    if (key === 'a' && !canGrade) {
       e.preventDefault();
-      if (!e.repeat && !busy) void openMilestones();
+      if (!e.repeat && !busy) openAlgs();
+      return;
+    }
+    if (key === 's' || key === 'c' || key === 'm') {
+      e.preventDefault();
+      if (!e.repeat && !busy) void openSelection();
       return;
     }
     if (!pair) return;
@@ -228,9 +242,18 @@
 <section aria-label="3-Style" bind:this={trainer} tabindex="-1">
   <header>
     <h1>3-Style <span>UFR</span></h1>
-    <button class="quiet" class:complete disabled={!ready || busy} onclick={openMilestones} aria-keyshortcuts="M"
-      aria-describedby={complete ? 'drills-complete' : undefined}>Milestones <kbd aria-hidden="true">M</kbd></button>
+    {#if total}{@render tally(done, total)}{/if}
+    <button class="quiet" class:complete disabled={!ready || busy} onclick={openSelection} aria-keyshortcuts="S C M"
+      aria-describedby={complete ? 'drills-complete' : undefined}>Selected <kbd aria-hidden="true">S</kbd></button>
     {#if complete}<span class="sr-only" id="drills-complete">Selected drills complete</span>{/if}
+    <button class="quiet launch" aria-label="All algs" title="All algs" disabled={!ready || busy}
+      aria-keyshortcuts={canGrade ? undefined : 'A'} onclick={openAlgs}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="13" height="13" rx="1.5"/><path d="M1.5 6h13M1.5 10.5h13M6 1.5v13"/>
+      </svg>
+      <span>All algs</span>
+      <kbd aria-hidden="true" class:inactive={canGrade}>A</kbd>
+    </button>
   </header>
 
   {#if ready && pair}
@@ -246,11 +269,6 @@
             disabled={busy} onclick={() => navigate(1)}>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </button>
-        {:else if activeStage}
-          <span>{later ? "→ " : ""}{activeStage.name}</span>
-          <span>{progress(activeStage, cards)} / {activeStage.pairs.length}</span>
-        {:else}
-          <span>{stages.length === 1 ? stages[0].name : 'Review'}</span>
         {/if}
       </div>
       {#if !revealed}
@@ -299,16 +317,19 @@
       </div>
     </div>
   {:else if ready}
-    <button class="quiet" onclick={openMilestones}>Choose milestones</button>
+    <button class="quiet" onclick={openSelection}>Choose comms</button>
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
 </section>
+{#if ready}
+  <AlgSheet bind:this={algSheet} {cards} {settings} />
+{/if}
 {#snippet tally(count: number, total: number)}
   {@const finished = total > 0 && count === total}
   <span class="count" class:complete={finished}>{count} / {total}{#if finished}<span class="sr-only"> complete</span>{/if}</span>
 {/snippet}
-<dialog bind:this={dialog} aria-label="Milestones" onclose={() => trainer?.focus({ preventScroll: true })}>
-  <div class="heading"><h2>Milestones</h2><button aria-label="Close milestones" onclick={() => dialog.close()}>×</button></div>
+<dialog bind:this={dialog} aria-label="Selected" onclose={() => trainer?.focus({ preventScroll: true })}>
+  <div class="heading"><h2>Selected</h2><button aria-label="Close selection" onclick={() => dialog.close()}>×</button></div>
   <div class="scroll" bind:this={scroll}>
     {#each lessons as m, i}
       {@const count = progress(m, cards)}
@@ -348,18 +369,22 @@
   section:focus { outline:none; }
   header, .heading, .progress, .links, .actions, .actions button, label { display:flex; align-items:center; }
   header, .heading, .progress { justify-content:space-between; }
-  header button, .actions button, label { gap:8px; }
+  header, header button, .actions button, label { gap:8px; }
   header button { display:flex; align-items:center; }
+  kbd.inactive { visibility:hidden; }
+  @media(max-width:550px) {
+    header .launch { width:40px; padding:0; flex:none; justify-content:center; }
+    .launch span { display:none; }
+  }
+  header .count { font-size:14px; }
   h1, h2 { font-size:18px; margin:0; }
   h1 span { margin-left:6px; font-weight:400; }
   h1 span, .progress, .meta, label { color:var(--muted); font-size:14px; }
   .stage { flex:1; min-height:0; width:min(100%,620px); margin:auto; display:flex; flex-direction:column; justify-content:center; gap:14px; padding:16px 0; }
-  .progress { font-variant-numeric:tabular-nums; gap:8px; margin:-8px 0; }
-  .progress span:first-of-type { flex:1; }
+  .progress { gap:8px; margin:-8px 0; }
   .arrow { flex:none; width:44px; margin-left:-12px; border:0; background:transparent; color:var(--accent); display:grid; place-items:center; border-radius:5px; }
   .arrow.forward { margin:0 -12px 0 0; }
   @media (hover:hover) { .arrow:enabled:hover { background:var(--accent-soft); } }
-  .progress span:last-child { white-space:nowrap; }
   .card { width:100%; height:min(61dvh,550px); min-height:130px; border-radius:10px; background:var(--surface); border:1px solid var(--line); box-shadow:0 3px 14px #17261b08; }
   .front { font-size:min(30vw,22dvh,136px); font-weight:700; letter-spacing:.04em; padding-left:.04em; user-select:none; }
   .back { display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:auto; text-align:center; padding:16px; }
@@ -435,5 +460,10 @@
   }
   @media(max-height:490px) {
     section { min-height:375px; }
+  }
+  @media(max-width:360px) {
+    header { gap:4px; }
+    header button { padding-inline:10px; }
+    h1 span { margin-left:0; }
   }
 </style>

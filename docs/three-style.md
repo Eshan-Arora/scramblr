@@ -6,10 +6,17 @@ by default. Turning it off hides the trainer and preserves the deck.
 ## Practice
 
 Each direction has its own preference and rating. New users start with DG,
-DP, DS and their inverses. Expand a milestone to choose individual drills,
+DP, DS and their inverses. Open **Selected** (S) and expand a milestone to choose individual drills,
 or check its heading to include the whole milestone. Each drill groups
 related cases and lists the actual directions using the current letter scheme.
 Individual drills and whole milestones can be mixed.
+
+Open **All algs** to browse all 378 directions, regardless of the practice
+selection. Rows give the first letter and columns give the second. Tap a
+cell or use the arrow keys to see its full algorithm. The sheet uses your
+saved choices and fills the remaining cells with recommendations.
+Press A to open the sheet before revealing a card. When the grading
+buttons appear, A means **Again**.
 
 **Practice selected** saves the selection for this account and syncs it
 across devices. Until the first confirmation, each device keeps its old
@@ -18,11 +25,13 @@ open 3-Style after syncing. If devices make different choices offline, the
 last change received by the server wins. Signing in brings over a guest
 selection only if the account has no saved selection.
 
+The count beside **Selected** shows how many directions were last rated
+Good out of all directions in the selected drills and milestones.
 Practice stays within the selection. Due reviews take priority, then new
 cases appear in lesson order. Changing an algorithm can split
 a drill across milestones. Only directions in the selected milestone and
 drill are included. A green count means every direction in that drill or
-milestone was last rated Good. The Milestones button turns green when
+milestone was last rated Good. The Selected button turns green when
 the whole selection is complete. Completing
 a lesson keeps it available for review until the selection changes.
 
